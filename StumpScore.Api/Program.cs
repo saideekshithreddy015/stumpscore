@@ -1,0 +1,288 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+    options.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower;
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+});
+builder.Services.AddDbContext<StumpScoreDb>(options =>
+{
+    var connection = Environment.GetEnvironmentVariable("DATABASE_URL");
+    var sqlitePath = Environment.GetEnvironmentVariable("STUMPSCORE_DB_PATH") ?? "/var/data/stumpscore.db";
+    if (!string.IsNullOrWhiteSpace(connection) && connection.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase))
+        options.UseSqlite(connection);
+    else
+        options.UseSqlite($"Data Source={sqlitePath}");
+});
+builder.Services.AddSignalR().AddJsonProtocol(options =>
+{
+    options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+});
+builder.Services.AddHttpClient("sportmonks", client =>
+{
+    client.BaseAddress = new Uri("https://cricket.sportmonks.com/api/v2.0/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("StumpScore/2.0");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+});
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<StumpScoreDb>();
+    db.Database.EnsureCreated();
+}
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "stumpscore", runtime = ".NET 8", version = "2.0.0" }));
+
+app.MapGet("/api/global/status", () =>
+{
+    var configured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SPORTMONKS_API_TOKEN"));
+    return Results.Ok(new
+    {
+        provider = "Sportmonks Cricket API",
+        configured,
+        message = configured
+            ? "Provider token is configured. Live coverage depends on the active Sportmonks subscription."
+            : "Add SPORTMONKS_API_TOKEN to activate verified worldwide cricket data."
+    });
+});
+
+app.MapGet("/api/global/live", async (IHttpClientFactory factory, CancellationToken cancellationToken) =>
+    await Sportmonks.GetAsync(factory, "livescores?include=localteam,visitorteam,league,venue,runs,battings,bowlings,lineup", cancellationToken));
+
+app.MapGet("/api/global/fixtures", async (DateOnly matchDate, IHttpClientFactory factory, CancellationToken cancellationToken) =>
+{
+    var day = matchDate.ToString("yyyy-MM-dd");
+    var path = $"fixtures?filter[starts_between]={Uri.EscapeDataString(day + "," + day)}&include=localteam,visitorteam,league,venue,runs";
+    return await Sportmonks.GetAsync(factory, path, cancellationToken);
+});
+
+app.MapGet("/api/matches", async (StumpScoreDb db, CancellationToken ct) =>
+{
+    var matches = await db.Matches.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+    return Results.Ok(matches.Select(MatchDto.From));
+});
+
+app.MapPost("/api/matches", async (CreateMatchRequest request, StumpScoreDb db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.TeamA) || string.IsNullOrWhiteSpace(request.TeamB))
+        return Results.BadRequest(new { detail = "Both team names are required." });
+    if (request.TeamA.Trim().Equals(request.TeamB.Trim(), StringComparison.OrdinalIgnoreCase))
+        return Results.UnprocessableEntity(new { detail = "Teams must have different names." });
+    if (request.Overs is < 1 or > 50)
+        return Results.UnprocessableEntity(new { detail = "Overs must be between 1 and 50." });
+
+    var state = new InningsState { TotalOvers = request.Overs };
+    var match = new CricketMatch
+    {
+        Id = Guid.NewGuid().ToString("N"),
+        Title = $"{request.TeamA.Trim()} vs {request.TeamB.Trim()}",
+        TeamA = request.TeamA.Trim(),
+        TeamB = request.TeamB.Trim(),
+        Venue = string.IsNullOrWhiteSpace(request.Venue) ? "Local ground" : request.Venue.Trim(),
+        Overs = request.Overs,
+        Status = "live",
+        ScoreJson = JsonSerializer.Serialize(state.Snapshot()),
+        CreatedAt = DateTimeOffset.UtcNow
+    };
+    db.Matches.Add(match);
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/matches/{match.Id}", MatchDto.From(match));
+});
+
+app.MapGet("/api/matches/{matchId}", async (string matchId, StumpScoreDb db, CancellationToken ct) =>
+{
+    var match = await db.Matches.FindAsync([matchId], ct);
+    return match is null ? Results.NotFound(new { detail = "Match not found." }) : Results.Ok(MatchDto.From(match));
+});
+
+app.MapPost("/api/matches/{matchId}/deliveries", async (
+    string matchId, DeliveryRequest request, StumpScoreDb db, IHubContext<MatchHub> hub, CancellationToken ct) =>
+{
+    var match = await db.Matches.FindAsync([matchId], ct);
+    if (match is null) return Results.NotFound(new { detail = "Match not found." });
+
+    InningsState state;
+    try
+    {
+        state = JsonSerializer.Deserialize<InningsState>(match.ScoreJson) ?? new InningsState { TotalOvers = match.Overs };
+        state.TotalOvers = match.Overs;
+        state.Apply(request.Runs, request.Extra ?? "none", request.Wicket);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.Conflict(new { detail = ex.Message });
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.UnprocessableEntity(new { detail = ex.Message });
+    }
+
+    match.ScoreJson = JsonSerializer.Serialize(state.Snapshot());
+    match.Status = state.Status;
+    await db.SaveChangesAsync(ct);
+    var dto = MatchDto.From(match);
+    await hub.Clients.Group(matchId).SendAsync("ScoreUpdated", dto, ct);
+    return Results.Ok(dto);
+});
+
+app.MapHub<MatchHub>("/hubs/matches");
+app.MapFallbackToFile("index.html");
+app.Run();
+
+public sealed class StumpScoreDb(DbContextOptions<StumpScoreDb> options) : DbContext(options)
+{
+    public DbSet<CricketMatch> Matches => Set<CricketMatch>();
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<CricketMatch>().HasKey(x => x.Id);
+        modelBuilder.Entity<CricketMatch>().Property(x => x.ScoreJson).HasDefaultValue("{}");
+    }
+}
+
+public sealed class CricketMatch
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string TeamA { get; set; } = "";
+    public string TeamB { get; set; } = "";
+    public string Venue { get; set; } = "Local ground";
+    public int Overs { get; set; } = 20;
+    public string Status { get; set; } = "upcoming";
+    public string ScoreJson { get; set; } = "{}";
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed record CreateMatchRequest(string TeamA, string TeamB, string? Venue, int Overs = 20);
+public sealed record DeliveryRequest(int Runs = 0, string? Extra = "none", bool Wicket = false);
+
+public sealed record MatchDto(string Id, string Title, string TeamA, string TeamB, string Venue,
+    int Overs, string Status, JsonElement Score, DateTimeOffset CreatedAt)
+{
+    public static MatchDto From(CricketMatch match) => new(
+        match.Id, match.Title, match.TeamA, match.TeamB, match.Venue, match.Overs, match.Status,
+        JsonDocument.Parse(string.IsNullOrWhiteSpace(match.ScoreJson) ? "{}" : match.ScoreJson).RootElement.Clone(),
+        match.CreatedAt);
+}
+
+public sealed class InningsState
+{
+    public int Runs { get; set; }
+    public int Wickets { get; set; }
+    public int LegalBalls { get; set; }
+    public int TotalOvers { get; set; } = 20;
+    public string Striker { get; set; } = "Batter 1";
+    public string NonStriker { get; set; } = "Batter 2";
+    public string Bowler { get; set; } = "Bowler 1";
+    public string Status { get; set; } = "live";
+
+    public object Snapshot() => new
+    {
+        runs = Runs, wickets = Wickets, legal_balls = LegalBalls, total_overs = TotalOvers,
+        striker = Striker, non_striker = NonStriker, bowler = Bowler, status = Status,
+        overs = $"{LegalBalls / 6}.{LegalBalls % 6}",
+        run_rate = LegalBalls == 0 ? 0 : Math.Round(Runs / (LegalBalls / 6d), 2)
+    };
+
+    public void Apply(int runs, string extra, bool wicket)
+    {
+        if (Status != "live") throw new InvalidOperationException("This innings is not live.");
+        if (Wickets >= 10) throw new InvalidOperationException("All out.");
+        if (LegalBalls >= TotalOvers * 6) throw new InvalidOperationException("Overs limit reached.");
+        if (runs is < 0 or > 6) throw new ArgumentException("Runs must be between 0 and 6.");
+        if (extra is not ("none" or "wide" or "no_ball" or "bye" or "leg_bye"))
+            throw new ArgumentException("Unsupported extra type.");
+
+        var legal = true;
+        switch (extra)
+        {
+            case "wide":
+                Runs += 1 + runs; legal = false;
+                if (runs % 2 == 1) SwapStrike();
+                break;
+            case "no_ball":
+                Runs += 1 + runs; legal = false;
+                if (runs % 2 == 1) SwapStrike();
+                break;
+            case "bye":
+            case "leg_bye":
+                Runs += runs;
+                if (runs % 2 == 1) SwapStrike();
+                break;
+            default:
+                Runs += runs;
+                if (runs % 2 == 1) SwapStrike();
+                break;
+        }
+        if (wicket) Wickets++;
+        if (legal)
+        {
+            LegalBalls++;
+            if (LegalBalls % 6 == 0) SwapStrike();
+        }
+        if (Wickets >= 10 || LegalBalls >= TotalOvers * 6) Status = "completed";
+    }
+
+    private void SwapStrike() => (Striker, NonStriker) = (NonStriker, Striker);
+}
+
+public sealed class MatchHub : Hub
+{
+    public override async Task OnConnectedAsync()
+    {
+        var matchId = Context.GetHttpContext()?.Request.Query["matchId"].ToString();
+        if (!string.IsNullOrWhiteSpace(matchId)) await Groups.AddToGroupAsync(Context.ConnectionId, matchId);
+        await base.OnConnectedAsync();
+    }
+}
+
+public static class Sportmonks
+{
+    public static async Task<IResult> GetAsync(IHttpClientFactory factory, string path, CancellationToken ct)
+    {
+        var token = Environment.GetEnvironmentVariable("SPORTMONKS_API_TOKEN");
+        if (string.IsNullOrWhiteSpace(token))
+            return Results.Ok(new { configured = false, provider = "Sportmonks Cricket API", data = Array.Empty<object>() });
+
+        var client = factory.CreateClient("sportmonks");
+        var separator = path.Contains('?') ? "&" : "?";
+        var url = path + separator + "api_token=" + Uri.EscapeDataString(token);
+        try
+        {
+            using var response = await client.GetAsync(url, ct);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                return Results.Problem("The cricket data provider rejected the configured token or subscription.", statusCode: 502);
+            if (!response.IsSuccessStatusCode)
+                return Results.Problem($"Cricket data provider returned HTTP {(int)response.StatusCode}.", statusCode: 502);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var data = document.RootElement.TryGetProperty("data", out var payload) ? payload.Clone() : JsonDocument.Parse("[]").RootElement.Clone();
+            var pagination = document.RootElement.TryGetProperty("meta", out var meta) && meta.TryGetProperty("pagination", out var page)
+                ? page.Clone() : (JsonElement?)null;
+            return Results.Ok(new { configured = true, provider = "Sportmonks Cricket API", data, pagination });
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Results.Problem("The cricket data provider timed out. Please try again.", statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Problem("Worldwide cricket data is temporarily unavailable.", statusCode: 502);
+        }
+        catch (JsonException)
+        {
+            return Results.Problem("The cricket data provider returned an invalid response.", statusCode: 502);
+        }
+    }
+}
