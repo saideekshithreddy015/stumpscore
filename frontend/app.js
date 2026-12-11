@@ -1,39 +1,27 @@
-const grid=document.querySelector("#matches-grid");
-const count=document.querySelector("#match-count");
-const form=document.querySelector("#create-form");
-const message=document.querySelector("#form-message");
-const dialog=document.querySelector("#score-dialog");
-const scoreContent=document.querySelector("#score-content");
-let socket=null;
-
-function scoreText(score={}){return score.runs===undefined?"Yet to bat":`${score.runs}/${score.wickets??0} <small>(${score.overs??"0.0"} ov)</small>`;}
-function renderMatches(matches){
-  count.textContent=`${matches.length} match${matches.length===1?"":"es"} on StumpScore`;
-  if(!matches.length){grid.innerHTML='<div class="empty">No local matches yet. Create the first one below.</div>';return;}
-  grid.innerHTML=matches.map(m=>`<article class="match-card"><div class="match-meta"><span>LOCAL MATCH</span><span class="status">${m.status.toUpperCase()}</span></div><div class="teams">${escapeHtml(m.team_a)} <span class="muted">vs</span> ${escapeHtml(m.team_b)}</div><div class="score-line">${scoreText(m.score)} · ${escapeHtml(m.venue)}</div><button class="card-action" data-match="${m.id}">OPEN SCORECARD ↗</button></article>`).join("");
-  grid.querySelectorAll("[data-match]").forEach(b=>b.addEventListener("click",()=>openMatch(b.dataset.match)));
-}
+const gridHome=document.querySelector("#home-matches"),gridLive=document.querySelector("#live-matches"),gridAll=document.querySelector("#all-matches"),gridLocal=document.querySelector("#local-matches");
+const count=document.querySelector("#match-count"),form=document.querySelector("#create-form"),message=document.querySelector("#form-message"),dialog=document.querySelector("#score-dialog"),scoreContent=document.querySelector("#score-content");
+let socket=null,matchesCache=[];
 function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-async function loadMatches(){try{const r=await fetch("/api/matches");if(!r.ok)throw Error();renderMatches(await r.json());}catch{grid.innerHTML='<div class="empty">Could not load matches. Please refresh.</div>';}}
-form.addEventListener("submit",async e=>{
-  e.preventDefault();message.textContent="Creating your match…";
-  const data=Object.fromEntries(new FormData(form));data.overs=Number(data.overs);
-  try{const r=await fetch("/api/matches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const body=await r.json();if(!r.ok)throw Error(body.detail||"Could not create match");message.textContent="Match created. Let’s play!";form.reset();await loadMatches();openMatch(body.id);}
-  catch(err){message.textContent=err.message;}
-});
-async function openMatch(id){
-  const r=await fetch(`/api/matches/${id}`);if(!r.ok)return;
-  const m=await r.json();dialog.dataset.match=id;document.querySelector("#dialog-title").textContent=m.title;renderScore(m);dialog.showModal();
-  if(socket)socket.close();const scheme=location.protocol==="https:"?"wss":"ws";socket=new WebSocket(`${scheme}://${location.host}/ws/matches/${id}`);
-  socket.onmessage=e=>{const update=JSON.parse(e.data);if(update.match)renderScore(update.match);loadMatches();};
+function scoreText(score={}){return score.runs===undefined?"Yet to bat":`${score.runs}/${score.wickets??0} (${score.overs??"0.0"} ov)`;}
+function go(view){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.dataset.page===view));document.querySelectorAll(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelector(".main-nav").classList.remove("open");if(location.hash!==`#${view}`)history.replaceState(null,"",`#${view}`);window.scrollTo({top:0,behavior:"smooth"});}
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.view)));
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
+document.querySelector("#mobile-menu").addEventListener("click",()=>document.querySelector(".main-nav").classList.toggle("open"));
+function rowMarkup(m){return `<div class="match-row"><div><div class="match-teams">${escapeHtml(m.team_a)} <span class="muted">vs</span> ${escapeHtml(m.team_b)}</div><div class="match-venue">${escapeHtml(m.venue||"Local ground")}</div></div><div class="match-score">${scoreText(m.score||{})}</div><div class="match-status">${escapeHtml((m.status||"live").toUpperCase())}</div><button class="match-open" data-match="${m.id}">Scorecard ↗</button></div>`;}
+function bindOpen(root){root.querySelectorAll("[data-match]").forEach(b=>b.addEventListener("click",()=>openMatch(b.dataset.match)));}
+function renderMatches(matches){matchesCache=matches;const countText=`${matches.length} local match${matches.length===1?"":"es"}`;if(count)count.textContent=countText;
+ const empty='<div class="empty-state">No local matches yet. Create your first fixture to get started.</div>';
+ if(gridHome)gridHome.innerHTML=matches.length?matches.slice(0,4).map(rowMarkup).join(""):empty;
+ if(gridLocal)gridLocal.innerHTML=matches.length?matches.map(rowMarkup).join(""):empty;
+ if(gridAll)gridAll.innerHTML=matches.length?`<div class="table-head"><span>FIXTURE</span><span>SCORE</span><span>STATUS</span><span></span></div>${matches.map(rowMarkup).join("")}`:empty;
+ if(gridLive)gridLive.innerHTML=matches.length?matches.map(m=>`<article class="score-card"><div class="score-card-top"><span>LOCAL MATCH · ${escapeHtml(m.venue||"Local ground")}</span><span class="live-tag">● ${escapeHtml((m.status||"live").toUpperCase())}</span></div><h3>${escapeHtml(m.team_a)} <span class="muted">vs</span> ${escapeHtml(m.team_b)}</h3><div class="score-number">${scoreText(m.score||{})}</div><div class="score-meta">${m.overs} overs · StumpScore local scorebook</div><button class="match-open" data-match="${m.id}">Open scorecard ↗</button></article>`).join(""):empty;
+ [gridHome,gridLocal,gridAll,gridLive].filter(Boolean).forEach(bindOpen);
 }
-function renderScore(m){
-  const s=m.score||{};
-  scoreContent.innerHTML=`<div class="scoreboard"><div class="muted">${escapeHtml(m.team_a)} batting · ${m.overs} overs</div><div class="big-score">${scoreText(s)}</div><div class="score-details">Run rate: ${s.run_rate??0} · ${escapeHtml(s.striker||"Batter 1")} on strike</div></div><p class="eyebrow">ADD DELIVERY</p><div class="score-tools">${[0,1,2,3,4,6].map(n=>`<button data-runs="${n}">${n} run${n===1?"":"s"}</button>`).join("")}<button class="wicket" data-wicket="true">WICKET</button><button data-extra="wide">WIDE</button><button data-extra="no_ball">NO BALL</button></div><p class="score-details">MVP scorer: runs, wickets, wides and no-balls. Full player/innings management is on the roadmap.</p>`;
-  scoreContent.querySelectorAll("[data-runs]").forEach(b=>b.addEventListener("click",()=>sendDelivery({runs:Number(b.dataset.runs)})));
-  scoreContent.querySelector("[data-wicket]").addEventListener("click",()=>sendDelivery({wicket:true}));
-  scoreContent.querySelectorAll("[data-extra]").forEach(b=>b.addEventListener("click",()=>sendDelivery({extra:b.dataset.extra})));
-}
-async function sendDelivery(data){const id=dialog.dataset.match;const r=await fetch(`/api/matches/${id}/deliveries`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok){const e=await r.json();alert(e.detail||"Scoring failed");return;}const m=await r.json();renderScore(m);loadMatches();}
-dialog.addEventListener("close",()=>{if(socket){socket.close();socket=null;}});
-loadMatches();
+async function loadMatches(){try{const r=await fetch("/api/matches");if(!r.ok)throw Error();renderMatches(await r.json());}catch{const err='<div class="empty-state">Could not load your scorebook. Please refresh.</div>';[gridHome,gridLocal,gridAll,gridLive].filter(Boolean).forEach(el=>el.innerHTML=err);}}
+form.addEventListener("submit",async e=>{e.preventDefault();message.textContent="Creating your match…";const data=Object.fromEntries(new FormData(form));data.overs=Number(data.overs);try{const r=await fetch("/api/matches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const body=await r.json();if(!r.ok)throw Error(body.detail||"Could not create match");message.textContent="Match created. Your scorecard is ready.";form.reset();await loadMatches();openMatch(body.id);}catch(err){message.textContent=err.message;}});
+async function openMatch(id){const r=await fetch(`/api/matches/${id}`);if(!r.ok)return;const m=await r.json();dialog.dataset.match=id;document.querySelector("#dialog-title").textContent=m.title;renderScore(m);dialog.showModal();if(socket)socket.close();const scheme=location.protocol==="https:"?"wss":"ws";socket=new WebSocket(`${scheme}://${location.host}/ws/matches/${id}`);socket.onmessage=e=>{const update=JSON.parse(e.data);if(update.match)renderScore(update.match);loadMatches();};}
+function renderScore(m){const s=m.score||{};scoreContent.innerHTML=`<div class="scoreboard"><div class="muted">${escapeHtml(m.team_a)} batting · ${m.overs} overs</div><div class="big-score">${scoreText(s)}</div><div class="score-details">Run rate: ${s.run_rate??0} · ${escapeHtml(s.striker||"Batter 1")} on strike</div></div><p class="section-kicker dialog-kicker">RECORD A DELIVERY</p><div class="score-tools">${[0,1,2,3,4,6].map(n=>`<button data-runs="${n}">${n} run${n===1?"":"s"}</button>`).join("")}<button class="wicket" data-wicket="true">Wicket</button><button data-extra="wide">Wide</button><button data-extra="no_ball">No ball</button></div><p class="dialog-footnote">This is the current MVP scorer. Full batting cards, bowling figures, player selection and innings management are planned next.</p>`;
+ scoreContent.querySelectorAll("[data-runs]").forEach(b=>b.addEventListener("click",()=>sendDelivery({runs:Number(b.dataset.runs)})));scoreContent.querySelector("[data-wicket]").addEventListener("click",()=>sendDelivery({wicket:true}));scoreContent.querySelectorAll("[data-extra]").forEach(b=>b.addEventListener("click",()=>sendDelivery({extra:b.dataset.extra})));}
+async function sendDelivery(data){const id=dialog.dataset.match;const r=await fetch(`/api/matches/${id}/deliveries`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok){const e=await r.json();alert(e.detail||"Scoring failed");return;}renderScore(await r.json());loadMatches();}
+document.querySelector("#close-dialog").addEventListener("click",()=>dialog.close());dialog.addEventListener("close",()=>{if(socket){socket.close();socket=null;}});
+const initial=location.hash.replace("#","");const known=["home","live","matches","series","teams","players","news","local"];go(known.includes(initial)?initial:"home");loadMatches();
