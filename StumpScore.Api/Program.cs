@@ -94,7 +94,7 @@ app.MapPost("/api/matches", async (CreateMatchRequest request, StumpScoreDb db, 
         Venue = string.IsNullOrWhiteSpace(request.Venue) ? "Local ground" : request.Venue.Trim(),
         Overs = request.Overs,
         Status = "live",
-        ScoreJson = JsonSerializer.Serialize(state.Snapshot()),
+        ScoreJson = JsonSerializer.Serialize(state.Snapshot(), ScoreJson.Options),
         CreatedAt = DateTimeOffset.UtcNow
     };
     db.Matches.Add(match);
@@ -117,7 +117,7 @@ app.MapPost("/api/matches/{matchId}/deliveries", async (
     InningsState state;
     try
     {
-        state = JsonSerializer.Deserialize<InningsState>(match.ScoreJson) ?? new InningsState { TotalOvers = match.Overs };
+        state = JsonSerializer.Deserialize<InningsState>(match.ScoreJson, ScoreJson.Options) ?? new InningsState { TotalOvers = match.Overs };
         state.TotalOvers = match.Overs;
         state.Apply(request.Runs, request.Extra ?? "none", request.Wicket);
     }
@@ -246,6 +246,15 @@ public sealed class MatchHub : Hub
         if (!string.IsNullOrWhiteSpace(matchId)) await Groups.AddToGroupAsync(Context.ConnectionId, matchId);
         await base.OnConnectedAsync();
     }
+}
+
+public static class ScoreJson
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true
+    };
 }
 
 public static class Sportmonks
