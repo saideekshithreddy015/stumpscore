@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b19">
+  <meta name="description" content="StumpScore — live cricket, local matches and scorecards.">
+  <title>StumpScore | Cricket, connected</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">S</span><span>STUMP<span class="accent">SCORE</span></span></a>
+    <nav><a class="active" href="#home">Home</a><a href="#matches">Matches</a><a href="#local">Local cricket</a></nav>
+    <span class="live-pill"><i></i> CRICKET HUB</span>
+  </header>
+  <main id="home">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">THE GAME. EVERY LEVEL.</p>
+        <h1>Every ball has<br><em>a story.</em></h1>
+        <p class="hero-sub">Follow the big stage. Bring your local match to life. One home for cricket.</p>
+        <div class="hero-actions"><a class="btn primary" href="#matches">Explore matches <span>↗</span></a><a class="btn ghost" href="#local">Start a local match</a></div>
+      </div>
+      <div class="hero-art" aria-label="Cricket ball graphic"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ball"><span></span></div><div class="art-caption">BUILT FOR<br>THE LOVE OF CRICKET</div></div>
+    </section>
+    <section class="section" id="matches">
+      <div class="section-head"><div><p class="eyebrow">THE SCOREBOARD</p><h2>Match centre</h2></div><span class="muted" id="match-count">Loading matches…</span></div>
+      <div id="matches-grid" class="matches-grid"><div class="empty">Loading your scoreboard…</div></div>
+    </section>
+    <section class="local-panel" id="local">
+      <div><p class="eyebrow">YOUR GROUND. YOUR GAME.</p><h2>Make your match<br><em>count.</em></h2><p>Create a local fixture and start scoring ball by ball. Your scoreboard updates live for connected viewers.</p></div>
+      <form id="create-form" class="create-form">
+        <label>Team one<input name="team_a" required maxlength="80" placeholder="e.g. Uppal Strikers"></label>
+        <label>Team two<input name="team_b" required maxlength="80" placeholder="e.g. Hyderabad XI"></label>
+        <label>Venue<input name="venue" maxlength="120" placeholder="Ground or location"></label>
+        <label>Overs<select name="overs"><option>5</option><option>10</option><option selected>20</option><option>25</option><option>50</option></select></label>
+        <button class="btn primary full" type="submit">Create match <span>＋</span></button>
+        <p class="form-message" id="form-message" role="status"></p>
+      </form>
+    </section>
+    <footer><a class="brand" href="#"><span class="brand-mark">S</span><span>STUMP<span class="accent">SCORE</span></span></a><span>Built for every level of cricket.</span><span>© 2026 StumpScore</span></footer>
+  </main>
+  <dialog id="score-dialog"><form method="dialog" class="dialog-head"><div><p class="eyebrow">LIVE SCORING</p><h2 id="dialog-title">Match</h2></div><button class="close" aria-label="Close">×</button></form><div id="score-content"></div></dialog>
+  <script src="/app.js"></script>
+</body></html>
