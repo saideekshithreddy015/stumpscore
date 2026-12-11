@@ -65,8 +65,15 @@
 
     <section class="view" id="view-live" data-page="live">
       <div class="page-title"><div class="eyebrow">MATCH CENTRE</div><h1>Live scores</h1><p>Live scoring for matches created on StumpScore. Professional cricket feeds will be added when a data provider is connected.</p></div>
-      <div class="filter-row"><span class="filter-label">YOUR MATCHES</span><span class="filter-pill selected">All</span><span class="source-note">Updates from your local scorebook</span></div>
-      <div id="live-matches" class="score-grid"><div class="empty-state">Loading matches…</div></div>
+      <section class="world-score-section">
+        <div class="world-score-head"><div><span class="section-kicker">INTERNATIONAL · DOMESTIC · LEAGUES</span><h2>Worldwide live cricket</h2><p>Verified live scores and match status from the connected cricket data provider.</p></div><button class="outline-btn" id="refresh-world">↻ Refresh scores</button></div>
+        <div id="global-provider-status" class="provider-status">Checking worldwide cricket data connection…</div>
+        <div id="world-live-grid" class="score-grid"><div class="empty-state">Loading worldwide live matches…</div></div>
+        <div class="global-fixtures-head"><div><span class="section-kicker">GLOBAL FIXTURES</span><h2>Matches by date</h2></div><input type="date" id="global-date" aria-label="Choose fixture date"></div>
+        <div id="global-fixtures-grid" class="score-grid"><div class="empty-state">Choose a date to see scheduled fixtures.</div></div>
+      </section>
+      <section class="local-live-section"><div class="panel-heading"><div><span class="section-kicker">GRASSROOTS</span><h2>Your local live matches</h2></div><button class="text-link" data-go="local">Create match <span>→</span></button></div>
+      <div id="live-matches" class="score-grid"><div class="empty-state">Loading your local matches…</div></div></section>
     </section>
 
     <section class="view" id="view-matches" data-page="matches">
