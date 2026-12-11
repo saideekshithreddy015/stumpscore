@@ -1,0 +1,12 @@
+**/.git
+**/.gitignore
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+**/*.suo
+**/*.db
+**/.env
+**/node_modules/
