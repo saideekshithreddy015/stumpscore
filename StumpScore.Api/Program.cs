@@ -78,11 +78,11 @@ app.MapGet("/api/matches", async (StumpScoreDb db, CancellationToken ct) =>
 app.MapPost("/api/matches", async (CreateMatchRequest request, StumpScoreDb db, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.TeamA) || string.IsNullOrWhiteSpace(request.TeamB))
-        return Results.BadRequest(new { detail = "Both team names are required." });
+        return (IResult)Results.BadRequest(new { detail = "Both team names are required." });
     if (request.TeamA.Trim().Equals(request.TeamB.Trim(), StringComparison.OrdinalIgnoreCase))
-        return Results.UnprocessableEntity(new { detail = "Teams must have different names." });
+        return (IResult)Results.UnprocessableEntity(new { detail = "Teams must have different names." });
     if (request.Overs is < 1 or > 50)
-        return Results.UnprocessableEntity(new { detail = "Overs must be between 1 and 50." });
+        return (IResult)Results.UnprocessableEntity(new { detail = "Overs must be between 1 and 50." });
 
     var state = new InningsState { TotalOvers = request.Overs };
     var match = new CricketMatch
@@ -105,7 +105,7 @@ app.MapPost("/api/matches", async (CreateMatchRequest request, StumpScoreDb db, 
 app.MapGet("/api/matches/{matchId}", async (string matchId, StumpScoreDb db, CancellationToken ct) =>
 {
     var match = await db.Matches.FindAsync([matchId], ct);
-    return match is null ? Results.NotFound(new { detail = "Match not found." }) : Results.Ok(MatchDto.From(match));
+    return match is null ? (IResult)Results.NotFound(new { detail = "Match not found." }) : Results.Ok(MatchDto.From(match));
 });
 
 app.MapPost("/api/matches/{matchId}/deliveries", async (
@@ -123,11 +123,11 @@ app.MapPost("/api/matches/{matchId}/deliveries", async (
     }
     catch (InvalidOperationException ex)
     {
-        return Results.Conflict(new { detail = ex.Message });
+        return (IResult)Results.Conflict(new { detail = ex.Message });
     }
     catch (ArgumentException ex)
     {
-        return Results.UnprocessableEntity(new { detail = ex.Message });
+        return (IResult)Results.UnprocessableEntity(new { detail = ex.Message });
     }
 
     match.ScoreJson = JsonSerializer.Serialize(state.Snapshot());
