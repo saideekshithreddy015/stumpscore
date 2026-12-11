@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f4">
+  <meta name="description" content="StumpScore — a clear, connected home for professional and local cricket.">
+  <title>StumpScore — Cricket, clearly.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="StumpScore home">
+      <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 23V9m8 14V7m8 16V9M5 23h22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M5 6l22 20" stroke="currentColor" stroke-width="1.8" opacity=".55"/></svg></span>
+      <span class="brand-name">stump<span>score</span></span>
+    </a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <button class="nav-link active" data-view="home">Home</button>
+      <button class="nav-link" data-view="live">Live Scores</button>
+      <button class="nav-link" data-view="matches">Matches</button>
+      <button class="nav-link" data-view="series">Series</button>
+      <button class="nav-link" data-view="teams">Teams</button>
+      <button class="nav-link" data-view="players">Players</button>
+      <button class="nav-link" data-view="news">News</button>
+      <button class="nav-link" data-view="local">Local Cricket</button>
+    </nav>
+    <a class="header-cta" href="#local" data-go="local">+ Create match</a>
+    <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation">☰</button>
+  </header>
+
+  <main class="shell">
+    <section class="view active" id="view-home" data-page="home">
+      <div class="welcome-row">
+        <div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR CRICKET HOME</div><h1>Good cricket. <span>Clear numbers.</span></h1><p class="subhead">Follow the game at every level — from the international stage to your local ground.</p></div>
+        <div class="date-chip"><span class="date-icon">▦</span><span><b>STUMPSCORE</b><small>Cricket, clearly.</small></span></div>
+      </div>
+
+      <div class="dashboard-grid">
+        <section class="panel featured-panel">
+          <div class="panel-heading"><div><span class="section-kicker">WORLD CRICKET CENTRE</span><h2>Cricket around the world</h2></div><button class="text-link" data-go="live">Worldwide live scores <span>→</span></button></div>
+          <div class="feature-empty">
+            <div class="ground-illustration" aria-hidden="true"><div class="ground-ring ring-a"></div><div class="ground-ring ring-b"></div><div class="pitch"><i></i><i></i></div><div class="ground-ball"></div></div>
+            <div class="empty-copy"><b>From international Tests to T20 leagues.</b><p>Open Live Scores for worldwide fixtures and verified match updates. The global feed activates when the cricket data provider token is connected.</p><button class="outline-btn" data-go="live">Explore worldwide cricket <span>↗</span></button></div>
+          </div>
+        </section>
+
+        <aside class="panel quick-panel">
+          <div class="panel-heading"><div><span class="section-kicker">YOUR GAME</span><h2>Quick access</h2></div></div>
+          <button class="quick-action" data-go="local"><span class="quick-icon green">＋</span><span><b>Create a match</b><small>Set up teams and overs</small></span><span class="chevron">→</span></button>
+          <button class="quick-action" data-go="matches"><span class="quick-icon sand">▤</span><span><b>Match centre</b><small>Scorecards and results</small></span><span class="chevron">→</span></button>
+          <button class="quick-action" data-go="teams"><span class="quick-icon blue">♧</span><span><b>Teams & players</b><small>Explore cricket profiles</small></span><span class="chevron">→</span></button>
+          <div class="quick-note"><span class="note-dot"></span> Local scoring is available now</div>
+        </aside>
+      </div>
+
+      <section class="panel recent-panel">
+        <div class="panel-heading"><div><span class="section-kicker">YOUR SCOREBOOK</span><h2>Recent local matches</h2></div><button class="text-link" data-go="matches">All matches <span>→</span></button></div>
+        <div id="home-matches" class="match-list"><div class="loading-row">Loading your scorebook…</div></div>
+      </section>
+      <div class="bottom-promo"><div class="promo-mark">S</div><div><b>Every ground deserves a scoreboard.</b><p>Create a fixture, record every delivery and keep your match in one place.</p></div><button class="solid-btn" data-go="local">Create local match <span>→</span></button></div>
+    </section>
+
+    <section class="view" id="view-live" data-page="live">
+      <div class="page-title"><div class="eyebrow">MATCH CENTRE</div><h1>Live scores</h1><p>Live scoring for matches created on StumpScore. Professional cricket feeds will be added when a data provider is connected.</p></div>
+      <section class="world-score-section">
+        <div class="world-score-head"><div><span class="section-kicker">INTERNATIONAL · DOMESTIC · LEAGUES</span><h2>Worldwide live cricket</h2><p>Verified live scores and match status from the connected cricket data provider.</p></div><button class="outline-btn" id="refresh-world">↻ Refresh scores</button></div>
+        <div id="global-provider-status" class="provider-status">Checking worldwide cricket data connection…</div>
+        <div id="world-live-grid" class="score-grid"><div class="empty-state">Loading worldwide live matches…</div></div>
+        <div class="global-fixtures-head"><div><span class="section-kicker">GLOBAL FIXTURES</span><h2>Matches by date</h2></div><input type="date" id="global-date" aria-label="Choose fixture date"></div>
+        <div id="global-fixtures-grid" class="score-grid"><div class="empty-state">Choose a date to see scheduled fixtures.</div></div>
+      </section>
+      <section class="local-live-section"><div class="panel-heading"><div><span class="section-kicker">GRASSROOTS</span><h2>Your local live matches</h2></div><button class="text-link" data-go="local">Create match <span>→</span></button></div>
+      <div id="live-matches" class="score-grid"><div class="empty-state">Loading your local matches…</div></div></section>
+    </section>
+
+    <section class="view" id="view-matches" data-page="matches">
+      <div class="page-title"><div class="eyebrow">FIXTURES & RESULTS</div><h1>Matches</h1><p>A structured home for fixtures, results and detailed scorecards.</p></div>
+      <div class="toolbar"><div class="filter-row"><span class="filter-pill selected">All matches</span><span class="filter-pill">Local</span></div><button class="solid-btn" data-go="local">+ New match</button></div>
+      <div id="all-matches" class="table-panel"><div class="empty-state">Loading match list…</div></div>
+    </section>
+
+    <section class="view" id="view-series" data-page="series">
+      <div class="page-title"><div class="eyebrow">TOURNAMENT TRACKER</div><h1>Series & tournaments</h1><p>Fixtures, results, points tables and standings — organised by competition.</p></div>
+      <div class="coming-panel"><div class="coming-icon">▦</div><h2>Competition centre is next.</h2><p>Series schedules, tournament tables and standings will live here. No sample competitions or invented results are shown.</p><button class="outline-btn" data-go="local">Create a local match <span>→</span></button></div>
+    </section>
+
+    <section class="view" id="view-teams" data-page="teams">
+      <div class="page-title"><div class="eyebrow">CLUBS & SQUADS</div><h1>Teams</h1><p>Team profiles, squad lists, fixtures and performance records.</p></div>
+      <div class="coming-panel"><div class="coming-icon">♧</div><h2>Team profiles are coming.</h2><p>Team management will connect to local match creation and tournament registration. Squad data will appear once teams can be registered.</p><button class="outline-btn" data-go="local">Set up a match <span>→</span></button></div>
+    </section>
+
+    <section class="view" id="view-players" data-page="players">
+      <div class="page-title"><div class="eyebrow">PLAYER CENTRE</div><h1>Players</h1><p>Career numbers, batting and bowling records, and match-by-match performance.</p></div>
+      <div class="coming-panel"><div class="coming-icon">◎</div><h2>Player records are on the roadmap.</h2><p>Player profiles will be built on verified match events, not placeholder statistics.</p><button class="outline-btn" data-go="local">Start scoring a match <span>→</span></button></div>
+    </section>
+
+    <section class="view" id="view-news" data-page="news">
+      <div class="page-title"><div class="eyebrow">THE LATEST</div><h1>Cricket news</h1><p>Match reports, updates and stories from across the game.</p></div>
+      <div class="coming-panel"><div class="coming-icon">▤</div><h2>News coverage will be connected later.</h2><p>StumpScore isn't connected to a verified news provider yet, so this space stays clean rather than displaying fabricated headlines.</p></div>
+    </section>
+
+    <section class="view" id="view-local" data-page="local">
+      <div class="page-title"><div class="eyebrow">GRASSROOTS CRICKET</div><h1>Your ground. <span>Your game.</span></h1><p>Create a local fixture and start recording the action ball by ball.</p></div>
+      <div class="local-layout">
+        <form id="create-form" class="panel create-form">
+          <div class="form-heading"><span class="section-kicker">NEW FIXTURE</span><h2>Set up your match</h2><p>Give your match the basics. You can open its scorecard as soon as it is created.</p></div>
+          <label>Team one<input name="team_a" required maxlength="80" placeholder="e.g. Uppal Strikers"></label>
+          <label>Team two<input name="team_b" required maxlength="80" placeholder="e.g. Hyderabad XI"></label>
+          <label>Venue <span class="optional">OPTIONAL</span><input name="venue" maxlength="120" placeholder="Ground or location"></label>
+          <label>Match format<select name="overs"><option value="5">5 overs</option><option value="10">10 overs</option><option value="20" selected>20 overs</option><option value="25">25 overs</option><option value="50">50 overs</option></select></label>
+          <button class="solid-btn submit-btn" type="submit">Create match <span>→</span></button>
+          <p class="form-message" id="form-message" role="status"></p>
+        </form>
+        <aside class="panel how-panel"><span class="section-kicker">HOW IT WORKS</span><h2>From toss to<br>final ball.</h2><ol><li><b>Create your fixture</b><small>Add both teams, venue and overs.</small></li><li><b>Open the scorecard</b><small>Record runs, wickets and extras.</small></li><li><b>Follow the score</b><small>See updates on your match centre.</small></li></ol><div class="roadmap-note"><span>✦</span> Player line-ups, full innings and tournament tools are planned next.</div></aside>
+      </div>
+      <section class="panel recent-panel local-recent"><div class="panel-heading"><div><span class="section-kicker">YOUR SCOREBOOK</span><h2>Local matches</h2></div><span class="muted" id="match-count">Loading…</span></div><div id="local-matches" class="match-list"><div class="loading-row">Loading your scorebook…</div></div></section>
+    </section>
+    <footer><a class="brand" href="#home"><span class="brand-mark small-mark">S</span><span class="brand-name">stump<span>score</span></span></a><span>Cricket, clearly. At every level.</span><span>© 2026 StumpScore</span></footer>
+  </main>
+
+  <dialog id="score-dialog">
+    <div class="dialog-top"><div><span class="section-kicker">MATCH SCORECARD</span><h2 id="dialog-title">Match</h2></div><button class="close" id="close-dialog" aria-label="Close">×</button></div>
+    <div id="score-content"></div>
+  </dialog>
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js" integrity="" crossorigin="anonymous"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
