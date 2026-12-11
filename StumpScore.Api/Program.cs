@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -62,7 +63,7 @@ app.MapGet("/api/global/status", () =>
 app.MapGet("/api/global/live", async (IHttpClientFactory factory, CancellationToken cancellationToken) =>
     await Sportmonks.GetAsync(factory, "livescores?include=localteam,visitorteam,league,venue,runs,battings,bowlings,lineup", cancellationToken));
 
-app.MapGet("/api/global/fixtures", async (DateOnly matchDate, IHttpClientFactory factory, CancellationToken cancellationToken) =>
+app.MapGet("/api/global/fixtures", async ([FromQuery(Name = "match_date")] DateOnly matchDate, IHttpClientFactory factory, CancellationToken cancellationToken) =>
 {
     var day = matchDate.ToString("yyyy-MM-dd");
     var path = $"fixtures?filter[starts_between]={Uri.EscapeDataString(day + "," + day)}&include=localteam,visitorteam,league,venue,runs";
