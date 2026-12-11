@@ -1,4 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
+import os
+import json
+import urllib.parse
+import urllib.request
+import urllib.error
+import asyncio
 from typing import Literal
 from uuid import uuid4
 
@@ -73,6 +79,54 @@ innings_state: dict[str, Innings] = {}
 @app.get("/api/health")
 def health():
     return {"status": "ok", "service": "stumpscore", "version": app.version}
+
+SPORTMONKS_BASE = "https://cricket.sportmonks.com/api/v2.0"
+
+def _sportmonks_request(path: str, params: dict | None = None):
+    token = os.getenv("SPORTMONKS_API_TOKEN")
+    if not token:
+        return None
+    query = {"api_token": token}
+    query.update(params or {})
+    url = f"{SPORTMONKS_BASE}/{path.lstrip('/')}?{urllib.parse.urlencode(query)}"
+    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "StumpScore/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise HTTPException(502, "The cricket data provider rejected the API token. Check the Render secret and provider subscription.")
+        raise HTTPException(502, f"Cricket data provider returned HTTP {exc.code}.")
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        raise HTTPException(502, "Worldwide cricket data is temporarily unavailable. Please try again shortly.")
+
+@app.get("/api/global/status")
+def global_cricket_status():
+    return {
+        "provider": "Sportmonks Cricket API",
+        "configured": bool(os.getenv("SPORTMONKS_API_TOKEN")),
+        "message": "Worldwide live scores are ready to connect." if os.getenv("SPORTMONKS_API_TOKEN") else "Add SPORTMONKS_API_TOKEN in Render to activate verified worldwide live scores."
+    }
+
+@app.get("/api/global/live")
+async def global_live_scores():
+    payload = await asyncio.to_thread(_sportmonks_request, "livescores", {
+        "include": "localteam,visitorteam,league,venue,runs,battings,bowlings,lineup"
+    })
+    if payload is None:
+        return {"configured": False, "provider": "Sportmonks Cricket API", "data": []}
+    return {"configured": True, "provider": "Sportmonks Cricket API", "data": payload.get("data", []), "pagination": payload.get("meta", {}).get("pagination")}
+
+@app.get("/api/global/fixtures")
+async def global_fixtures(match_date: date):
+    day = match_date.isoformat()
+    payload = await asyncio.to_thread(_sportmonks_request, "fixtures", {
+        "filter[starts_between]": f"{day},{day}",
+        "include": "localteam,visitorteam,league,venue,runs"
+    })
+    if payload is None:
+        return {"configured": False, "provider": "Sportmonks Cricket API", "data": []}
+    return {"configured": True, "provider": "Sportmonks Cricket API", "data": payload.get("data", []), "pagination": payload.get("meta", {}).get("pagination")}
 
 @app.get("/api/matches")
 def list_matches(db: Session = Depends(get_db)):
