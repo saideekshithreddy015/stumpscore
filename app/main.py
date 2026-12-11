@@ -12,8 +12,6 @@ from sqlalchemy.orm import Mapped, mapped_column, Session
 from .database import Base, engine, get_db
 from .scoring import Innings, apply_delivery
 
-Base.metadata.create_all(bind=engine)
-
 app = FastAPI(
     title="StumpScore API",
     version="0.1.0",
@@ -36,6 +34,9 @@ class Match(Base):
     status: Mapped[str] = mapped_column(String(20), default="upcoming")
     score: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+# Register all ORM models before creating their tables.
+Base.metadata.create_all(bind=engine)
 
 class MatchCreate(BaseModel):
     team_a: str = Field(min_length=1, max_length=80)
