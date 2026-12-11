@@ -1,9 +1,28 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+
+# Python legacy cleanup artifacts
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-.env
-*.db
 .pytest_cache/
 .coverage
+
+# Editors / OS
 .DS_Store
+.idea/
+.vscode/
