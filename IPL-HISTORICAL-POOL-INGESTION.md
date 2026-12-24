@@ -61,6 +61,8 @@ The game may enrich an already eligible historical player with a portrait/provid
 - 2024 official list: https://www.iplt20.com/news/article/ipl-2024-player-auction-list-announced
 - 2025 official list: https://www.iplt20.com/news/article/tata-ipl-2025-player-auction-list-announced
 - 2026 official list: https://www.iplt20.com/news/article/tata-ipl-2026-player-auction-list-announced
+- 2026 official retained-squad/purse summary: https://www.iplt20.com/news/article/tata-ipl-2026-player-retentions-announced
+- 2027 official retained-squad/purse summary: https://www.iplt20.com/news/article/tata-ipl-2027-player-retentions-announced
 - 2027 official list: https://www.iplt20.com/news/article/tata-ipl-2027-player-auction-list-announced
 - 2027 updated final auction-list PDF: https://www.iplt20.com/cms/files/jot2qw8s50z1/1C2rzkzPKzoAooxX6DUxJ2/315745fb3787fc1463c336b0e14e108b/TATA_IPL_2027_Auction_List_15th_December.pdf
 
