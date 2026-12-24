@@ -22,6 +22,7 @@ builder.Services.AddDbContext<StumpScoreDb>(options =>
     else
         options.UseSqlite($"Data Source={sqlitePath}");
 });
+builder.Services.AddHostedService<AuctionTickerService>();
 builder.Services.AddSignalR().AddJsonProtocol(options =>
 {
     options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
