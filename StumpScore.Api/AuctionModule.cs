@@ -101,12 +101,10 @@ public sealed class AuctionHub(AuctionDb db) : Hub
         if (string.IsNullOrWhiteSpace(rawToken)) { Context.Abort(); return; }
 
         var hash = AuctionAccessSecurity.Hash(rawToken);
-        var tokenExpiry = DateTimeOffset.UtcNow.AddDays(-30);
         var access = await db.AccessTokens.AsNoTracking().SingleOrDefaultAsync(x =>
-            x.RoomCode == code && x.TokenHash == hash && x.RevokedAt == null
-            && x.CreatedAt >= tokenExpiry);
+            x.RoomCode == code && x.TokenHash == hash && x.RevokedAt == null);
         var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(x => x.Code == code);
-        if (access is null || room is null)
+        if (access is null || access.CreatedAt < DateTimeOffset.UtcNow.AddDays(-30) || room is null)
         {
             Context.Abort();
             return;
