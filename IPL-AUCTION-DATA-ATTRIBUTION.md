@@ -15,7 +15,7 @@ StumpScore's auction simulation, UI and rules engine are original implementation
 
 ## Historical auction summaries, 2008–2017
 
-The archive also includes franchise-level auction summaries for 2008–2017: players bought, total auction spend and each franchise's highest-priced purchase. These factual summaries are sourced from the season pages at Fine Leg XI:
+For 2008–2017, StumpScore now loads the player-by-player published sale ledger from Fine Leg XI's season auction pages at request time (six-hour server cache). Each sale record includes player, winning franchise, published base price where present, and published winning price. The site reports 686 sales across these ten seasons in its season tables; StumpScore displays the rows returned by the source and does not synthesize missing players. The source pages are:
 
 - https://fineleg.app/almanack/auctions/2008
 - https://fineleg.app/almanack/auctions/2009
@@ -30,4 +30,4 @@ The archive also includes franchise-level auction summaries for 2008–2017: pla
 
 Fine Leg XI identifies its historical sales and prices as sourced from Wikipedia's "List of Indian Premier League personnel changes" season pages, with later years cross-checked against IPL lists. Fine Leg XI is an independent, unofficial archive and is not affiliated with the BCCI, IPL or franchises. StumpScore links to those full sale-by-sale pages rather than claiming to own or reproduce their complete player-level dataset.
 
-**Coverage rule:** for 2008–2017, StumpScore currently offers verified season rules, record buys, franchise spend summaries and links to the sale-by-sale archive. Its playable mode is labelled a rules-only simulation, not a historical lot-by-lot replay. Exact historical bid sequences are not fabricated.
+**Coverage and limits:** the 2008–2017 in-app historical archive renders every published sale row returned by the Fine Leg XI source. Fine Leg XI is an unofficial secondary archive whose methodology cites Wikipedia season pages; it is not a BCCI data feed. It does not provide a timestamped full bid transcript, and its pages explicitly exclude retentions and trades. Unsold shortlist records are not included in the sale table; StumpScore never infers an unsold result from absence. Accordingly, the 2008–2017 season simulator remains a rules-based re-enactment rather than a claim to reproduce the original auction event or every unsold lot.
