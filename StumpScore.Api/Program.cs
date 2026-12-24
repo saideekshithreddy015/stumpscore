@@ -136,13 +136,17 @@ app.Use(async (context, next) =>
         context.Request.EnableBuffering();
         using var body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
         context.Request.Body.Position = 0;
-        if (body.RootElement.ValueKind == JsonValueKind.Object
-            && body.RootElement.TryGetProperty("participant", out var participantValue)
-            && !string.Equals(participantValue.GetString(), access.Participant, StringComparison.OrdinalIgnoreCase))
+        if (body.RootElement.ValueKind == JsonValueKind.Object)
         {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { detail = "Participant identity must match the authenticated room token." });
-            return;
+            var participantProperty = body.RootElement.EnumerateObject()
+                .FirstOrDefault(property => property.Name.Equals("participant", StringComparison.OrdinalIgnoreCase));
+            if (participantProperty.Value.ValueKind != JsonValueKind.Undefined
+                && !string.Equals(participantProperty.Value.GetString(), access.Participant, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new { detail = "Participant identity must match the authenticated room token." });
+                return;
+            }
         }
     }
 
