@@ -7,10 +7,13 @@ using Microsoft.EntityFrameworkCore;
 public sealed class AuctionDb(DbContextOptions<AuctionDb> options) : DbContext(options)
 {
     public DbSet<AuctionRoom> Rooms => Set<AuctionRoom>();
+    public DbSet<AuctionAccessToken> AccessTokens => Set<AuctionAccessToken>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AuctionRoom>().HasKey(x => x.Code);
         modelBuilder.Entity<AuctionRoom>().HasIndex(x => x.CreatedAt);
+        modelBuilder.Entity<AuctionAccessToken>().HasKey(x => x.Id);
+        modelBuilder.Entity<AuctionAccessToken>().HasIndex(x => new { x.RoomCode, x.TokenHash }).IsUnique();
     }
 }
 
@@ -24,6 +27,24 @@ public sealed class AuctionRoom
     public string StateJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class AuctionAccessToken
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string RoomCode { get; set; } = "";
+    public string Participant { get; set; } = "";
+    public bool IsHost { get; set; }
+    public string TokenHash { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+}
+
+public static class AuctionAccessSecurity
+{
+    public static string CreateToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 }
 
 public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true);
@@ -69,8 +90,29 @@ public sealed class AuctionHub(AuctionDb db) : Hub
             return;
         }
 
-        var roomExists = await db.Rooms.AsNoTracking().AnyAsync(room => room.Code == code);
-        if (!roomExists)
+        var http = Context.GetHttpContext();
+        var rawToken = http?.Request.Query["access_token"].ToString();
+        if (string.IsNullOrWhiteSpace(rawToken))
+        {
+            var authorization = http?.Request.Headers.Authorization.ToString() ?? "";
+            rawToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? authorization[7..].Trim() : "";
+        }
+        if (string.IsNullOrWhiteSpace(rawToken)) { Context.Abort(); return; }
+
+        var hash = AuctionAccessSecurity.Hash(rawToken);
+        var access = await db.AccessTokens.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.RoomCode == code && x.TokenHash == hash && x.RevokedAt == null
+            && x.CreatedAt >= DateTimeOffset.UtcNow.AddDays(-30));
+        var room = await db.Rooms.AsNoTracking().SingleOrDefaultAsync(x => x.Code == code);
+        if (access is null || room is null)
+        {
+            Context.Abort();
+            return;
+        }
+        using var stateDocument = JsonDocument.Parse(room.StateJson);
+        var participants = stateDocument.RootElement.GetProperty("participants").EnumerateArray()
+            .Select(x => x.GetString() ?? "");
+        if (!participants.Contains(access.Participant, StringComparer.OrdinalIgnoreCase))
         {
             Context.Abort();
             return;
@@ -151,6 +193,19 @@ public static partial class AuctionModule
         {
             var db = scope.ServiceProvider.GetRequiredService<AuctionDb>();
             db.Database.EnsureCreated();
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS AuctionAccessTokens (
+                    Id TEXT NOT NULL PRIMARY KEY,
+                    RoomCode TEXT NOT NULL,
+                    Participant TEXT NOT NULL,
+                    IsHost INTEGER NOT NULL,
+                    TokenHash TEXT NOT NULL,
+                    CreatedAt TEXT NOT NULL,
+                    RevokedAt TEXT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS IX_AuctionAccessTokens_RoomCode_TokenHash
+                    ON AuctionAccessTokens (RoomCode, TokenHash);
+                """);
         }
 
         app.MapGet("/api/auction/health", () => Results.Ok(new { module = "StumpScore Auction Arena", version = "2.0.0", player_pool = PlayerPool.Count, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }));
@@ -187,8 +242,15 @@ public static partial class AuctionModule
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
             };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
-            db.Rooms.Add(room); await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/auction/rooms/{code}", state);
+            db.Rooms.Add(room);
+            var participantToken = AuctionAccessSecurity.CreateToken();
+            db.AccessTokens.Add(new AuctionAccessToken
+            {
+                RoomCode = code, Participant = request.Host.Trim(), IsHost = true,
+                TokenHash = AuctionAccessSecurity.Hash(participantToken), CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/auction/rooms/{code}", new { state, participant_token = participantToken });
         });
         app.MapGet("/api/auction/rooms/{code}", async (string code, AuctionDb db, CancellationToken ct) =>
         {
@@ -197,18 +259,40 @@ public static partial class AuctionModule
         });
         app.MapPost("/api/auction/rooms/{code}/join", async (string code, AuctionJoinRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
         {
-            return await Mutate(code, db, hub, ct, state =>
+            var result = await Mutate(code, db, hub, ct, state =>
             {
                 if (state.Status != "lobby") throw new AuctionRuleException("This auction has already started.");
-                if (string.IsNullOrWhiteSpace(request.Participant)) throw new AuctionRuleException("Enter a display name.");
+                if (string.IsNullOrWhiteSpace(request.Participant) || request.Participant.Trim().Length > 32) throw new AuctionRuleException("Enter a manager name of 1–32 characters.");
                 var team = state.Teams.FirstOrDefault(t => t.Id == request.TeamId);
                 if (team is null) throw new AuctionRuleException("Choose a valid franchise.");
-                if (team.Owner != "AI Franchise") throw new AuctionRuleException("That franchise already has a manager. Choose another team.");
-                if (state.Participants.Any(p => p.Equals(request.Participant.Trim(), StringComparison.OrdinalIgnoreCase))) throw new AuctionRuleException("That participant name is already in this room.");
+                var participant = request.Participant.Trim();
+                var returningOwnTeam = team.Owner.Equals(participant, StringComparison.OrdinalIgnoreCase)
+                    && state.Participants.Any(p => p.Equals(participant, StringComparison.OrdinalIgnoreCase));
+                if (team.Owner != "AI Franchise" && !returningOwnTeam) throw new AuctionRuleException("That franchise already has a manager. Choose another team.");
+                if (state.Participants.Any(p => p.Equals(participant, StringComparison.OrdinalIgnoreCase)) && !returningOwnTeam) throw new AuctionRuleException("That participant name is already in this room.");
                 if (state.Mode == "solo") throw new AuctionRuleException("Solo rooms are controlled by one player and AI franchises.");
-                state.Participants.Add(request.Participant.Trim());
-                state.Teams[state.Teams.FindIndex(t => t.Id == team.Id)] = team with { Owner = request.Participant.Trim() };
+                if (!returningOwnTeam)
+                {
+                    state.Participants.Add(participant);
+                    state.Teams[state.Teams.FindIndex(t => t.Id == team.Id)] = team with { Owner = participant };
+                }
             });
+            if (result is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
+                return result;
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
+            var participantName = request.Participant.Trim();
+            var existingToken = await db.AccessTokens.AnyAsync(x => x.RoomCode == code.ToUpperInvariant()
+                && x.Participant == participantName && x.RevokedAt == null, ct);
+            if (existingToken) return Results.Conflict(new { detail = "This manager already has an active room session." });
+            var participantToken = AuctionAccessSecurity.CreateToken();
+            db.AccessTokens.Add(new AuctionAccessToken
+            {
+                RoomCode = code.ToUpperInvariant(), Participant = participantName, IsHost = false,
+                TokenHash = AuctionAccessSecurity.Hash(participantToken), CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { state = Read(room), participant_token = participantToken });
         });
         app.MapPost("/api/auction/rooms/{code}/start", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
         {
