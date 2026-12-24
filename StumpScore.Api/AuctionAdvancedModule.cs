@@ -8,8 +8,8 @@ public static partial class AuctionModule
         app.MapGet("/api/auction/formats", () => Results.Ok(new[]
         {
             new { id = "mega", name = "Mega Auction", squad_limit = "11–25", description = "Full franchise rebuild with purse strategy and overseas quotas." },
-            new { id = "classic11", name = "11-Classic", squad_limit = 11, description = "Build an exact playing XI. Every slot matters." },
-            new { id = "sprint5", name = "5-Sprint", squad_limit = 5, description = "Fast auction format for compact, high-impact squads." }
+            new { id = "classic11", name = "11-Classic", squad_limit = "11", description = "Build an exact playing XI. Every slot matters." },
+            new { id = "sprint5", name = "5-Sprint", squad_limit = "5", description = "Fast auction format for compact, high-impact squads." }
         }));
 
         app.MapGet("/api/auction/stats", async (AuctionDb db, CancellationToken ct) =>
@@ -31,15 +31,16 @@ public static partial class AuctionModule
         app.MapGet("/api/auction/rooms/{code}/history", async (string code, AuctionDb db, CancellationToken ct) =>
         {
             var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
-            return room is null ? Results.NotFound(new { detail = "Auction room not found." }) :
-                Results.Ok(new { room = room.Code, bids = Read(room).BidHistory, sold = Read(room).SoldPlayerIds, unsold = Read(room).UnsoldPlayerIds });
+            if (room is null) return (IResult)Results.NotFound(new { detail = "Auction room not found." });
+            var state = Read(room);
+            return Results.Ok(new { room = room.Code, bids = state.BidHistory, sold = state.SoldPlayerIds, unsold = state.UnsoldPlayerIds });
         });
 
         app.MapGet("/api/auction/rooms/{code}/activity", async (string code, AuctionDb db, CancellationToken ct) =>
         {
             var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
-            return room is null ? Results.NotFound(new { detail = "Auction room not found." }) :
-                Results.Ok(Read(room).Activity.OrderByDescending(x => x.At).Take(100));
+            if (room is null) return (IResult)Results.NotFound(new { detail = "Auction room not found." });
+            return Results.Ok(Read(room).Activity.OrderByDescending(x => x.At).Take(100));
         });
 
         app.MapPost("/api/auction/rooms/{code}/chat", async (string code, AuctionChatRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
