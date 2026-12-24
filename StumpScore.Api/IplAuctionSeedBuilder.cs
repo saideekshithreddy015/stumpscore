@@ -22,7 +22,9 @@ public static class IplAuctionSeedBuilder
         if (role.Contains("Wicketkeeper", StringComparison.OrdinalIgnoreCase)) return "Wicketkeeper";
         if (role.Contains("all-rounder", StringComparison.OrdinalIgnoreCase)) return "All-rounder";
         if (role.Contains("Batter", StringComparison.OrdinalIgnoreCase)) return "Batter";
-        return Text(player, "bowling_kind").Equals("spin", StringComparison.OrdinalIgnoreCase) ? "Spinner" : "Fast bowler";
+        var bowling = Text(player, "bowling_kind") + " " + Text(player, "bowling_style");
+        return new[] { "spin", "legbreak", "leg break", "offbreak", "off break", "orthodox", "chinaman", "googly", "wrist" }
+            .Any(term => bowling.Contains(term, StringComparison.OrdinalIgnoreCase)) ? "Spinner" : "Fast bowler";
     }
 
     private static int GameRating(JsonElement player, JsonElement? previousSeason)
