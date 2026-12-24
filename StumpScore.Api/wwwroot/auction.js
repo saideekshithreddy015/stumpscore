@@ -521,6 +521,4 @@ if (!timerLoop) timerLoop = setInterval(updateTimer,250);
 syncServerClock(); setInterval(syncServerClock,30000); loadAuctionStats(); loadRooms(); loadPlayers(); loadRoomFromQuery();
 
 $("#ipl-season").addEventListener("change",applyIplSeason);
-$("#archive-season").addEventListener("change",loadIplHistory);
 loadIplProfiles();
-loadIplHistory();
