@@ -3,7 +3,16 @@ public sealed record IplAuctionSeasonProfile(
     int MinSquad, int MaxSquad, int OverseasSquadLimit, int RetentionLimit, int RtmLimit,
     string? AuctionDate, string? Venue, string? RecordBuy, string? RecordTeam,
     decimal? RecordPriceUnits, int? PlayersSold, decimal? TotalSpentUnits,
-    string RulesNote, string DataCoverage);
+    string RulesNote, string DataCoverage)
+{
+    public Dictionary<string, decimal> TeamPurseUnits { get; init; } = new();
+    public int? RetainedPlayersCount { get; init; }
+    public int? RetainedOverseasPlayers { get; init; }
+    public int? AvailableAuctionSlots { get; init; }
+    public int? AvailableOverseasSlots { get; init; }
+    public decimal? RetentionSpendUnits { get; init; }
+    public decimal? CombinedRemainingPurseUnits { get; init; }
+}
 
 public static class IplAuctionHistory
 {
@@ -32,7 +41,21 @@ public static class IplAuctionHistory
         new(2027,"mini","INR",13000,10,18,25,8,0,0,"16 Dec 2026","Goa","Matheesha Pathirana","MI",2800,68,22325,"Mini auction; ₹130 crore auction purse; 2025–27 regulations; up to 25 squad players and 8 overseas players; match fee ₹7.5 lakh per playing member.","Full sold-player and franchise bidding dataset for 2018–2027; 2027 season performance is not yet available.")
     ];
 
-    public static IReadOnlyList<IplAuctionSeasonProfile> All => Profiles;
+    public static IReadOnlyList<IplAuctionSeasonProfile> All => Profiles.Select(Enrich).ToArray();
+    private static IplAuctionSeasonProfile Enrich(IplAuctionSeasonProfile profile) => profile.Season switch
+    {
+        2018 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 4700, ["Delhi Daredevils"] = 5790, ["Kolkata Knight Riders"] = 6450, ["Mumbai Indians"] = 4700, ["Kings XI Punjab"] = 7325, ["Royal Challengers Bangalore"] = 5025, ["Rajasthan Royals"] = 6800, ["Sunrisers Hyderabad"] = 5950 }, RetainedPlayersCount = 18 },
+        2019 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 1190, ["Delhi Capitals"] = 4230, ["Kolkata Knight Riders"] = 2710, ["Mumbai Indians"] = 1540, ["Kings XI Punjab"] = 3760, ["Royal Challengers Bangalore"] = 2655, ["Rajasthan Royals"] = 2225, ["Sunrisers Hyderabad"] = 1905 }, RetainedPlayersCount = 103 },
+        2020 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 2800, ["Delhi Capitals"] = 5360, ["Kolkata Knight Riders"] = 4250, ["Mumbai Indians"] = 2650, ["Kings XI Punjab"] = 5155, ["Royal Challengers Bangalore"] = 3060, ["Rajasthan Royals"] = 3790, ["Sunrisers Hyderabad"] = 2495 }, RetainedPlayersCount = 89 },
+        2021 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 2880, ["Delhi Capitals"] = 3955, ["Kolkata Knight Riders"] = 2375, ["Mumbai Indians"] = 2400, ["Punjab Kings"] = 5490, ["Royal Challengers Bangalore"] = 3780, ["Rajasthan Royals"] = 5105, ["Sunrisers Hyderabad"] = 2290 }, RetainedPlayersCount = 98 },
+        2022 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 4800, ["Delhi Capitals"] = 5100, ["Gujarat Titans"] = 5200, ["Kolkata Knight Riders"] = 5600, ["Lucknow Super Giants"] = 5980, ["Mumbai Indians"] = 4800, ["Punjab Kings"] = 7400, ["Royal Challengers Bangalore"] = 5700, ["Rajasthan Royals"] = 6200, ["Sunrisers Hyderabad"] = 6800 }, RetainedPlayersCount = 27, RetainedOverseasPlayers = 8 },
+        2023 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 2245, ["Delhi Capitals"] = 4095, ["Gujarat Titans"] = 2485, ["Kolkata Knight Riders"] = 4875, ["Lucknow Super Giants"] = 2435, ["Mumbai Indians"] = 3610, ["Punjab Kings"] = 4115, ["Royal Challengers Bangalore"] = 1050, ["Rajasthan Royals"] = 2350, ["Sunrisers Hyderabad"] = 4225 }, RetainedPlayersCount = 130 },
+        2024 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 3550, ["Delhi Capitals"] = 3335, ["Gujarat Titans"] = 3815, ["Kolkata Knight Riders"] = 4420, ["Lucknow Super Giants"] = 2790, ["Mumbai Indians"] = 3440, ["Punjab Kings"] = 2930, ["Royal Challengers Bengaluru"] = 4385, ["Rajasthan Royals"] = 2930, ["Sunrisers Hyderabad"] = 3715 }, RetainedPlayersCount = 139 },
+        2025 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 5500, ["Delhi Capitals"] = 7300, ["Gujarat Titans"] = 6900, ["Kolkata Knight Riders"] = 5100, ["Lucknow Super Giants"] = 6900, ["Mumbai Indians"] = 4500, ["Punjab Kings"] = 11050, ["Royal Challengers Bengaluru"] = 8300, ["Rajasthan Royals"] = 4100, ["Sunrisers Hyderabad"] = 4500 }, RetainedPlayersCount = 46, RetainedOverseasPlayers = 10, AvailableAuctionSlots = 204, AvailableOverseasSlots = 70, RetentionSpendUnits = 55850, CombinedRemainingPurseUnits = 64150 },
+        2026 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 4340, ["Delhi Capitals"] = 2180, ["Gujarat Titans"] = 1290, ["Kolkata Knight Riders"] = 6430, ["Lucknow Super Giants"] = 2295, ["Mumbai Indians"] = 275, ["Punjab Kings"] = 1150, ["Royal Challengers Bengaluru"] = 1640, ["Rajasthan Royals"] = 1605, ["Sunrisers Hyderabad"] = 2550 }, RetainedPlayersCount = 173, RetainedOverseasPlayers = 49, AvailableAuctionSlots = 77, AvailableOverseasSlots = 31, RetentionSpendUnits = 101245, CombinedRemainingPurseUnits = 23755 },
+        2027 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 2805, ["Delhi Capitals"] = 3950, ["Gujarat Titans"] = 875, ["Kolkata Knight Riders"] = 4165, ["Lucknow Super Giants"] = 4745, ["Mumbai Indians"] = 3260, ["Punjab Kings"] = 1860, ["Royal Challengers Bengaluru"] = 1415, ["Rajasthan Royals"] = 2705, ["Sunrisers Hyderabad"] = 4015 }, RetainedPlayersCount = 184, RetainedOverseasPlayers = 55, AvailableAuctionSlots = 66, AvailableOverseasSlots = 25, RetentionSpendUnits = 100205, CombinedRemainingPurseUnits = 29795 },
+        _ => profile
+    };
     public static IReadOnlyList<string> TeamNames(int? season)
     {
         if (season is null) return ["Mumbai Mariners", "Chennai Kings", "Bengaluru Blazers", "Kolkata Knights", "Hyderabad Hawks", "Delhi Dynamos", "Rajasthan Royals", "Punjab Panthers", "Lucknow Lions", "Ahmedabad Titans"];
@@ -46,7 +69,7 @@ public static class IplAuctionHistory
         if (year <= 2021) return ["Chennai Super Kings", year == 2018 ? "Delhi Daredevils" : "Delhi Capitals", "Kings XI Punjab", "Kolkata Knight Riders", "Mumbai Indians", "Rajasthan Royals", "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
         return ["Chennai Super Kings", "Delhi Capitals", "Gujarat Titans", "Kolkata Knight Riders", "Lucknow Super Giants", "Mumbai Indians", "Punjab Kings", "Rajasthan Royals", "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
     }
-    public static IplAuctionSeasonProfile? Get(int season) => Profiles.FirstOrDefault(x => x.Season == season);
+    public static IplAuctionSeasonProfile? Get(int season) => All.FirstOrDefault(x => x.Season == season);
     public static decimal ToInternal(decimal amount, string currency) => currency == "USD" ? amount * 1000m : amount * 100m;
     public static decimal ToDisplay(decimal units, string currency) => currency == "USD" ? units / 1000m : units / 100m;
     public static string DisplayUnit(string currency) => currency == "USD" ? "USD million" : "₹ crore";
