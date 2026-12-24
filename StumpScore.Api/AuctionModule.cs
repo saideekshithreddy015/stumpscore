@@ -237,7 +237,6 @@ public static partial class AuctionModule
             {
                 if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can advance the auction.");
                 if (state.Status != "live") throw new AuctionRuleException("Auction is not live.");
-                if (state.IsPaused) throw new AuctionRuleException("Resume the auction before skipping a player.");
                 if (state.IsPaused) throw new AuctionRuleException("Resume the auction before advancing.");
                 if (state.BidDeadline > DateTimeOffset.UtcNow) throw new AuctionRuleException("Wait for the bidding timer to expire.");
                 var player = CurrentPlayer(state);
@@ -324,6 +323,7 @@ public static partial class AuctionModule
             {
                 if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can skip a player.");
                 if (state.Status != "live") throw new AuctionRuleException("Auction is not live.");
+                if (state.IsPaused) throw new AuctionRuleException("Resume the auction before skipping a player.");
                 if (state.HighestBidTeamId is not null) throw new AuctionRuleException("A player with an active bid cannot be skipped. Let the timer finish.");
                 var player = CurrentPlayer(state);
                 state.UnsoldPlayerIds.Add(player.Id);
