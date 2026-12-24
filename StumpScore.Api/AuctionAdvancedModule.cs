@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 public static partial class AuctionModule
 {
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> ScoutCooldowns = new();
     private static void MapAdvanced(WebApplication app)
     {
         app.MapGet("/api/auction/formats", () => Results.Ok(new[]
@@ -174,6 +175,65 @@ public static partial class AuctionModule
                 }
                 Working[code.ToUpperInvariant()] = state;
             }));
+
+        app.MapPost("/api/auction/rooms/{code}/scout-report/ai", async (string code, string host, AuctionDb db, IHttpClientFactory clients, CancellationToken ct) =>
+        {
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            if (room is null) return (IResult)Results.NotFound(new { detail = "Auction room not found." });
+            var state = Read(room);
+            if (!state.HostEquals(host)) return Results.Forbid();
+            if (state.Status != "completed") return Results.Conflict(new { detail = "AI Scout is available after the auction is complete." });
+            var apiKey = Environment.GetEnvironmentVariable("GROQ_API_KEY");
+            if (string.IsNullOrWhiteSpace(apiKey))
+                return Results.Problem("AI Scout is not configured yet. Add GROQ_API_KEY as a server-side secret; the local scout report remains available.", statusCode: 503);
+            var now = DateTimeOffset.UtcNow;
+            if (ScoutCooldowns.TryGetValue(code.ToUpperInvariant(), out var last) && now - last < TimeSpan.FromSeconds(60))
+                return Results.Conflict(new { detail = "AI Scout has a 60-second room cooldown. Please try again shortly." });
+            ScoutCooldowns[code.ToUpperInvariant()] = now;
+
+            var input = state.Teams.Select(team => new
+            {
+                team_id = team.Id, team = team.Name, owner = team.Owner,
+                purse_remaining_lakh = team.Purse, overseas_count = team.OverseasCount,
+                players = state.Players.Where(player => team.Squad.Contains(player.Id))
+                    .Select(player => new { player.Name, player.Role, player.Country, player.Rating, base_price_lakh = player.BasePrice })
+            }).ToList();
+            var model = Environment.GetEnvironmentVariable("GROQ_MODEL") ?? "qwen/qwen3.8-27b";
+            var payload = new
+            {
+                model,
+                messages = new[]
+                {
+                    new { role = "system", content = "You are a professional cricket franchise scouting analyst. Evaluate only the supplied auction squad data. Do not invent player statistics, performances, injuries, or facts. Return a JSON object with a reports array; each report must include team_id, rating (0-100), grade, strengths (array of short strings), weaknesses (array of short strings), and verdict (one concise paragraph). Compare role balance, wicketkeeping, pace, spin, all-round depth, overseas balance, squad completeness, and remaining purse. Clearly state uncertainty where a squad is incomplete." },
+                    new { role = "user", content = JsonSerializer.Serialize(new { format = state.Format, squad_limit = state.SquadLimit, overseas_limit = state.OverseasLimit, teams = input }) }
+                },
+                response_format = new { type = "json_object" },
+                temperature = 0.2,
+                max_completion_tokens = 1600
+            };
+            try
+            {
+                var client = clients.CreateClient("groq");
+                using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions");
+                request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + apiKey);
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), System.Text.Encoding.UTF8, "application/json");
+                using var response = await client.SendAsync(request, ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    ScoutCooldowns.TryRemove(code.ToUpperInvariant(), out _);
+                    return Results.Problem("Groq AI Scout returned an error. The local scout report is still available.", statusCode: 502);
+                }
+                using var provider = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                var content = provider.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+                using var analysis = JsonDocument.Parse(content ?? "{}");
+                return Results.Ok(new { provider = "Groq", model, generated_at = DateTimeOffset.UtcNow, analysis = analysis.RootElement.Clone() });
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+            {
+                ScoutCooldowns.TryRemove(code.ToUpperInvariant(), out _);
+                return Results.Problem("AI Scout could not complete this analysis. Try again later.", statusCode = 502);
+            }
+        });
 
         app.MapGet("/api/auction/rooms/{code}/scout-report", async (string code, AuctionDb db, CancellationToken ct) =>
         {
