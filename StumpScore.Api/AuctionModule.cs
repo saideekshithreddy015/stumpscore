@@ -12,6 +12,7 @@ public sealed class AuctionDb(DbContextOptions<AuctionDb> options) : DbContext(o
     {
         modelBuilder.Entity<AuctionRoom>().HasKey(x => x.Code);
         modelBuilder.Entity<AuctionRoom>().HasIndex(x => x.CreatedAt);
+        modelBuilder.Entity<AuctionAccessToken>().ToTable("AuctionAccessTokens");
         modelBuilder.Entity<AuctionAccessToken>().HasKey(x => x.Id);
         modelBuilder.Entity<AuctionAccessToken>().HasIndex(x => new { x.RoomCode, x.TokenHash }).IsUnique();
     }
