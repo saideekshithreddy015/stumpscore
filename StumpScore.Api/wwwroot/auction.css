@@ -29,3 +29,7 @@ button:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.4)}
 .analysis-card strong{display:block}
 @media(max-width:800px){.below-grid{grid-template-columns:1fr}.trade-form{grid-template-columns:1fr 1fr}.trade-form button{grid-column:1/-1}}
 @media(max-width:520px){.trade-form{grid-template-columns:1fr}.chat-line,.activity-line{grid-template-columns:1fr}.chat-line small,.activity-line small{display:none}.ai-status{font-size:10px}}
+
+.scout-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 10px}
+.ai-scout-output{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
+.ai-scout-output .kicker{grid-column:1/-1;color:#d9bd7d}
