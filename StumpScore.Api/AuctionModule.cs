@@ -519,6 +519,21 @@ public static partial class AuctionModule
                     players = state.Players.Where(p => t.Squad.Contains(p.Id))
                 }),
                 sold_count = state.SoldPlayerIds.Count, unsold_count = state.UnsoldPlayerIds.Count,
+                sold_players = state.SoldPlayerIds.Select(id =>
+                {
+                    var player = state.Players.FirstOrDefault(p => p.Id == id);
+                    var settlement = player is null ? null : state.Activity.LastOrDefault(a =>
+                        a.Type == "sold" && a.Summary.StartsWith(player.Name + " sold for ", StringComparison.OrdinalIgnoreCase));
+                    return new
+                    {
+                        player,
+                        winning_franchise = settlement?.Actor,
+                        final_price = settlement is null ? null : settlement.Summary[(settlement.Summary.IndexOf(" sold for ", StringComparison.OrdinalIgnoreCase) + 10)..].TrimEnd('.'),
+                        settlement_time = settlement?.At,
+                        bid_history = state.BidHistory.Where(b => b.TeamId == settlement?.Actor || b.TeamName == settlement?.Actor).ToList()
+                    };
+                }).ToList(),
+                unsold_players = state.UnsoldPlayerIds.Select(id => state.Players.FirstOrDefault(p => p.Id == id)).Where(p => p is not null),
                 bid_history = state.BidHistory
             });
         });
