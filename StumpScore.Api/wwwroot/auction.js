@@ -1,7 +1,7 @@
 const $ = selector => document.querySelector(selector);
 let state = null, roomCode = null, manager = "", participantToken = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const money = value => "₹" + Number(value || 0).toLocaleString("en-IN") + "L";
+const money = value => "₹" + (Number(value || 0) / 100).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr";
 async function api(path, method = "GET", body) {
   const headers = body ? {"Content-Type":"application/json"} : {};
   if (participantToken) headers["X-Auction-Participant-Token"] = participantToken;
@@ -55,12 +55,12 @@ function renderLive() {
   if (!player) return;
   $("#player-number").textContent = "PLAYER " + String(state.current_player_index + 1).padStart(2, "0") + " / " + state.players.length;
   $("#player-card").innerHTML = '<div class="eyebrow">PLAYER PROFILE · '+esc(player.country.toUpperCase())+'</div><div class="player-avatar">'+esc(player.name.split(" ").map(part => part[0]).slice(0,2).join(""))+'</div><h2>'+esc(player.name)+'</h2><p>'+esc(player.role)+' · '+esc(player.batting_style)+' batter · '+esc(player.bowling_style)+' bowling</p><div class="player-tags"><span>BASE '+money(player.base_price)+'</span><span>RATING '+player.rating+'/100</span><span>'+esc(player.country)+'</span><span>'+(player.country === "India" ? "DOMESTIC" : "OVERSEAS")+'</span></div>';
-  $("#current-bid").innerHTML = money(state.current_bid).replace("L", " <small>L</small>");
+  $("#current-bid").innerHTML = money(state.current_bid).replace(" Cr", " <small>Cr</small>");
   const leader = state.teams.find(team => team.id === state.highest_bid_team_id);
   $("#bid-leader").textContent = leader ? "Leading: " + leader.name : "Waiting for the opening bid";
   const minimum = state.current_bid ? state.current_bid + increment(state.current_bid) : player.base_price;
-  $("#bid-amount").min = minimum;
-  $("#bid-amount").step = increment(state.current_bid || player.base_price);
+  $("#bid-amount").min = (minimum / 100).toFixed(2);
+  $("#bid-amount").step = (increment(state.current_bid || player.base_price) / 100).toFixed(2);
   $("#bid-amount").placeholder = "Minimum " + money(minimum);
   $("#team-strip").innerHTML = state.teams.slice(0,5).map(team => '<div class="stat"><small>'+esc(team.short_name)+' · PURSE</small><b>'+money(team.purse)+'</b><small>'+team.squad.length+'/'+state.squad_limit+' players</small></div>').join("");
   $("#purse-table").innerHTML = state.teams.map(team => '<div class="purse-row"><span>'+esc(team.name)+' <small>('+team.squad.length+'/'+state.squad_limit+')</small><small> · '+team.overseas_count+'/'+state.overseas_limit+' overseas</small></span><b>'+money(team.purse)+'</b><div class="purse-bar"><i style="width:'+Math.max(0,Math.min(100,team.purse/state.starting_purse*100))+'%"></i></div></div>').join("");
@@ -225,7 +225,7 @@ $("#create-room").addEventListener("submit", async event => {
     mode:String(form.get("mode") || "multiplayer"),
     team_count:Number(form.get("team_count") || 10),
     format:String(form.get("format") || "mega"),
-    purse:Number(form.get("purse") || 12000),
+    purse:Math.round(Number(form.get("purse") || 120) * 100),
     squad_limit:Number(form.get("squad_limit") || 25),
     overseas_limit:Number(form.get("overseas_limit") || 8),
     bid_timer_seconds:Number(form.get("bid_timer_seconds") || 20),
@@ -264,7 +264,7 @@ $("#start-auction").addEventListener("click", async () => {
   catch(error) { setMessage(error.message); }
 });
 $("#place-bid").addEventListener("click", async () => {
-  const amount=Number($("#bid-amount").value);
+  const amount=Number($("#bid-amount").value) * 100;
   if(!roomCode || !manager || !Number.isFinite(amount) || amount<=0) return setMessage("Enter a valid bid amount.");
   try {
     renderRoom(await api("/api/auction/rooms/"+roomCode+"/bid","POST",{participant:manager,amount}));
