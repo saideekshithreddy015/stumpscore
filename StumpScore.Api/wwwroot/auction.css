@@ -48,3 +48,39 @@ button:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.4)}
 .ipl-history{margin:18px 0 24px}.ipl-history-summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin:18px 0}.history-stat{background:#f7f9f6;border:1px solid var(--line);border-radius:8px;padding:11px;min-width:0}.history-stat small{display:block;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.7px}.history-stat b{display:block;font:800 15px Manrope;margin:7px 0;overflow-wrap:anywhere}.history-stat small+small{font-size:10px;font-weight:500;letter-spacing:0}.history-note{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.65;padding:10px 0}.ipl-history-table{margin-top:12px}.history-table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}.history-table-scroll table{width:100%;border-collapse:collapse;min-width:690px}.history-table-scroll th,.history-table-scroll td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:11px}.history-table-scroll th{background:#f7f9f6;color:var(--muted);font-size:9px;letter-spacing:.7px}.history-table-scroll td b,.history-table-scroll td small{display:block}.history-table-scroll td small{color:var(--muted);margin-top:3px}.history-table-scroll tr:last-child td{border-bottom:0}
 #season-rule-banner{padding:9px 0;color:var(--muted)}#bid-label{white-space:nowrap}
 @media(max-width:850px){.ipl-history-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ipl-history .pool-head{display:grid;gap:12px}.ipl-history .pool-head label{max-width:none}}
+
+
+/* Broadcast-style auction stage */
+.stage-broadcast{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:17px 0 3px;padding:10px 12px;border:1px solid rgba(222,194,129,.22);border-left:3px solid #d6b66f;border-radius:7px;background:linear-gradient(90deg,rgba(214,182,111,.13),rgba(255,255,255,.025));color:#b9cdbf;font-size:9px;font-weight:800;letter-spacing:1.15px}
+.broadcast-live{display:inline-flex;align-items:center;gap:7px;color:#f2d99d}
+.broadcast-live i{width:7px;height:7px;border-radius:50%;background:#e85e52;box-shadow:0 0 0 4px rgba(232,94,82,.13);animation:auctionPulse 1.4s infinite}
+.stage-broadcast>span:nth-child(2){padding-left:10px;border-left:1px solid rgba(255,255,255,.16)}
+.stage-broadcast>span:last-child{margin-left:auto;color:#8fa99a}
+.player-stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 78% 20%,rgba(53,105,73,.38),transparent 42%),linear-gradient(145deg,#102b21,#0b2119 78%)}
+.player-stage:after{content:"";position:absolute;right:-75px;top:110px;width:245px;height:245px;border:1px solid rgba(222,194,129,.08);border-radius:50%;box-shadow:0 0 0 28px rgba(222,194,129,.025),0 0 0 58px rgba(222,194,129,.018);pointer-events:none}
+.stage-top,.stage-broadcast,.player-card,.bid-board,.bid-controls,.result{position:relative;z-index:1}
+.player-card{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:20px;align-content:center;align-items:center;min-height:220px;padding:25px 4px 22px}
+.player-card>.eyebrow{grid-column:1/-1;margin-bottom:12px;color:#d6b66f}
+.player-card>.player-avatar{grid-column:1;grid-row:2/span 3;width:112px;height:132px;margin:0;border-radius:12px;border:1px solid rgba(222,194,129,.42);background:linear-gradient(145deg,#315b43,#142e22);font-size:34px;object-fit:cover;box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.player-card h2{grid-column:2;align-self:end;margin:0 0 6px;font-size:clamp(26px,3vw,37px);line-height:1.08;letter-spacing:-1.2px}
+.player-card p{grid-column:2;align-self:start;margin:0 0 13px;line-height:1.55}
+.player-card .player-tags{grid-column:2;align-self:start}
+.player-tags span:first-child{border-color:rgba(222,194,129,.38);color:#f1d99f;background:rgba(222,194,129,.1)}
+.bid-board{border-color:rgba(222,194,129,.3);background:linear-gradient(110deg,rgba(222,194,129,.12),rgba(255,255,255,.035))}
+.bid-amount{color:#f3d99b;text-shadow:0 2px 16px rgba(222,194,129,.14);font-size:clamp(29px,4vw,39px)}
+.timer{background:rgba(255,255,255,.035);box-shadow:0 0 24px rgba(222,194,129,.07);transition:border-color .2s,box-shadow .2s}
+.bid-controls .primary{background:linear-gradient(135deg,#d6b66f,#b78a3d);color:#17251d;box-shadow:0 5px 16px rgba(183,138,61,.16)}
+.bid-controls .primary:hover{filter:brightness(1.08)}
+.bid-controls .dark{border:1px solid rgba(222,194,129,.26);background:#183b2b}
+.purse-row:has(.purse-bar) .purse-bar i{background:linear-gradient(90deg,#5b9d70,#d6b66f)}
+@keyframes auctionPulse{50%{opacity:.45;box-shadow:0 0 0 7px rgba(232,94,82,.04)}}
+@media(max-width:560px){
+ .player-card{grid-template-columns:82px minmax(0,1fr);gap:12px;min-height:190px;padding:19px 0}
+ .player-card>.player-avatar{width:82px;height:106px;border-radius:10px;font-size:25px}
+ .player-card h2{font-size:25px;overflow-wrap:anywhere}
+ .player-card p{font-size:10px}
+ .player-tags{gap:5px}
+ .player-tags span{font-size:8px;padding:5px 6px}
+ .stage-broadcast{font-size:8px;gap:7px}
+ .stage-broadcast>span:last-child{margin-left:0}
+}
