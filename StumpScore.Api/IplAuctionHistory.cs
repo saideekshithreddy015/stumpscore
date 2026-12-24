@@ -7,6 +7,7 @@ public sealed record IplAuctionSeasonProfile(
 {
     public Dictionary<string, decimal> TeamPurseUnits { get; init; } = new();
     public Dictionary<string, int> TeamRtmRemaining { get; init; } = new();
+    public int OverseasPlayingXILimit { get; init; } = 4;
     public int? RetainedPlayersCount { get; init; }
     public int? RetainedOverseasPlayers { get; init; }
     public int? AvailableAuctionSlots { get; init; }
