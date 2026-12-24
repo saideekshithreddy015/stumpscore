@@ -263,8 +263,14 @@ async function loadIplHistory() {
     const retentionFacts = p.retained_players_count == null ? "" : " · Official retained/carried count: " + p.retained_players_count + (p.retained_overseas_players == null ? "" : " (" + p.retained_overseas_players + " overseas)") + (result.available ? " · Preloadable retained/carried/draft/trade rows in dataset: " + seededContracts : "") + (p.available_auction_slots == null ? "" : " · Slots entering auction: " + p.available_auction_slots) + (p.available_overseas_slots == null ? "" : " (" + p.available_overseas_slots + " overseas)") + (p.retention_spend_units == null ? "" : " · Retention spend: " + formatProfileMoney(p,p.retention_spend_units)) + (p.combined_remaining_purse_units == null ? "" : " · Combined remaining purse: " + formatProfileMoney(p,p.combined_remaining_purse_units));
     const shortlistFacts = p.official_shortlist_count == null ? "" : " · Official shortlist: " + p.official_shortlist_count + " players (" + p.official_shortlist_indian_count + " Indian, " + p.official_shortlist_overseas_count + " overseas, " + p.official_shortlist_associate_count + " Associate). Reserve-price bands: " + Object.entries(p.reserve_price_bands || {}).map(([price,count]) => formatProfileMoney(p,Number(price)) + " × " + count).join(", ") + (p.official_auction_list_url ? ' · <a href="' + esc(p.official_auction_list_url) + '" target="_blank" rel="noopener">Official auction shortlist PDF</a>' : "");
     summary.insertAdjacentHTML("beforeend",'<div class="history-note">'+esc(p.season+" · "+(p.auction_date || "Date not recorded")+" · "+(p.venue || "Venue not recorded"))+' · Total auction spend: '+esc(totalSpent)+esc(retentionFacts)+shortlistFacts+'. '+esc(p.rules_note)+'</div>');
+    const teamSpending = p.team_spending || [];
+    if (teamSpending.length) {
+      const teamRows = teamSpending.map(team => '<tr><td><b>'+esc(team.team)+'</b></td><td>'+team.players_bought+'</td><td>'+esc(formatProfileMoney(p,Number(team.spent_units)))+'</td><td>'+esc(team.top_buy)+'</td><td>'+esc(formatProfileMoney(p,Number(team.top_buy_price_units)))+'</td></tr>').join("");
+      table.innerHTML = '<h3>Franchise spending and leading buys</h3><div class="history-table-scroll"><table><thead><tr><th>Franchise</th><th>Players bought</th><th>Total spend</th><th>Highest-priced buy</th><th>Price</th></tr></thead><tbody>'+teamRows+'</tbody></table></div>';
+    }
     if (!result.available) {
-      table.innerHTML = '<p class="hint">'+esc(result.note)+' Historical record-buy information is shown above.</p>';
+      const archiveLink = p.historical_archive_url ? ' <a href="'+esc(p.historical_archive_url)+'" target="_blank" rel="noopener">Open the full sale-by-sale archive ↗</a>' : "";
+      table.insertAdjacentHTML("beforeend", '<p class="hint">'+esc(result.note)+' Historical record-buy information is shown above.'+archiveLink+'</p>');
       return;
     }
     const rows = (result.sold_players || []).slice(0,60);
