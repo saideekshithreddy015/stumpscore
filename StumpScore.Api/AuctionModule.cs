@@ -529,6 +529,7 @@ public static partial class AuctionModule
     private static AuctionPlayer CurrentPlayer(AuctionState s) => s.Players[s.CurrentPlayerIndex];
     private static bool IsOverseas(AuctionPlayer p) => p.Country != "India";
     private static decimal Increment(decimal bid, string currency = "INR") => currency == "USD" ? (bid < 500 ? 10 : bid < 2000 ? 25 : 50) : bid < 100 ? 5 : bid < 500 ? 10 : bid < 1000 ? 20 : 25;
+    private static string MoneyLabel(AuctionState state, decimal amount) => state.Currency == "USD" ? $"${amount:0.##} thousand" : $"₹{amount:0.##} lakh";
     private static int AiInterest(AuctionState s, AuctionTeam t, AuctionPlayer p)
     {
         var squad = s.Players.Where(x => t.Squad.Contains(x.Id)).ToList();
