@@ -259,6 +259,7 @@ test("host can fast-forward the remaining auction and exports keep bids linked t
   assert.match(js, /\/simulate\?host=/);
   assert.match(advanced, /MapPost\("\/api\/auction\/rooms\/\{code\}\/simulate"/);
   assert.match(advanced, /SettleAndMove\(state, now\)/);
+  assert.match(advanced, /minimum, now\) \{ PlayerId = player\.Id \}/);
   assert.match(auctionApi, /PlayerId \{ get; init; \}/);
   assert.match(auctionApi, /bid\.PlayerId/);
   assert.match(auctionApi, /player = bid\.PlayerId/);
