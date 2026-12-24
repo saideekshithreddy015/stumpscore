@@ -229,3 +229,11 @@ test("auction stage has a broadcast presentation and clearly labels simulated bi
   assert.match(js, /CUSTOM STUMPSCORE AUCTION/);
   assert.match(js, /classList\.toggle\("urgent"/);
 });
+
+test("Auction Arena prioritizes the auction game instead of rendering a sold/unsold archive browser", () => {
+  assert.doesNotMatch(html, /id="ipl-history"/);
+  assert.match(html, /id="ipl-season"/);
+  assert.match(html, /id="player-card"/);
+  assert.match(js, /loadIplProfiles\(\);/);
+  assert.doesNotMatch(js, /loadIplHistory\(\);/);
+});
