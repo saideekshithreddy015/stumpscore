@@ -284,3 +284,13 @@ test("AI franchises have distinct auction strategies and role-aware bidding", ()
   assert.match(auctionApi, /var styleNeed = t\.AiStyle switch/);
   assert.match(js, /team\.ai_style/);
 });
+
+
+test("custom and historical IPL auctions use real franchise names, never fictional substitutes", () => {
+  const rules = readFileSync(new URL("../StumpScore.Api/IplAuctionHistory.cs", import.meta.url), "utf8");
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  assert.match(rules, /if \(season is null\) return \["Chennai Super Kings", "Delhi Capitals", "Gujarat Titans", "Kolkata Knight Riders", "Lucknow Super Giants", "Mumbai Indians", "Punjab Kings", "Rajasthan Royals", "Royal Challengers Bengaluru", "Sunrisers Hyderabad"\]/);
+  assert.doesNotMatch(module, /Mumbai Mariners|Chennai Kings|Bengaluru Blazers|Kolkata Knights|Hyderabad Hawks|Delhi Dynamos|Punjab Panthers|Lucknow Lions|Ahmedabad Titans/);
+  assert.match(rules, /Royal Challengers Bangalore/);
+  assert.match(rules, /Royal Challengers Bengaluru/);
+});
