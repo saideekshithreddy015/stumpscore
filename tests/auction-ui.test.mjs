@@ -49,3 +49,12 @@ test("auction requests use the API snake-case contract", () => {
   assert.match(js, /offer_player_ids:/);
   assert.match(js, /request_player_ids:/);
 });
+
+
+test("auction currency is entered and displayed in crore while API values stay in lakh", () => {
+  assert.match(html, /Team purse \(₹ crore\)/);
+  assert.match(html, /Your bid \(₹ crore\)/);
+  assert.match(js, /Number\(value \|\| 0\) \/ 100/);
+  assert.match(js, /purse:Math\.round\(Number\(form\.get\("purse"\) \|\| 120\) \* 100\)/);
+  assert.match(js, /Number\(\$\("#bid-amount"\)\.value\) \* 100/);
+});
