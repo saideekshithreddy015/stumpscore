@@ -35,3 +35,9 @@ test("AI scout action is wired", () => {
   assert.match(js, /\$\("#run-ai-scout"\)\.addEventListener\("click"/);
   assert.match(js, /scout-report\/ai/);
 });
+
+test("local scoring requires a private scoring token", () => {
+  assert.match(js, /scoring_token/);
+  assert.match(js, /X-Scoring-Token/);
+  assert.match(js, /Read-only scorecard/);
+});
