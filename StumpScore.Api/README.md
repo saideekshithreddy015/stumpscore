@@ -40,7 +40,7 @@ The original StumpScore Auction Arena is available at `/auction.html` and is bui
 
 ### Configuration
 
-Auction state is stored separately from local match data in SQLite. Set `AUCTION_DB_PATH` to change its database file; the default is `/var/data/stumpscore-auction.db`.
+Auction state is stored separately from local match data. Local development defaults to SQLite (`AUCTION_DB_PATH` and `STUMPSCORE_DB_PATH`). Production requires two separate persistent PostgreSQL databases: `DATABASE_URL` for local matches and `AUCTION_DATABASE_URL` for Auction Arena. PostgreSQL URLs in Neon format (`postgresql://...`) are supported. Keep both values in the hosting provider’s secret environment settings; never commit them.
 
 The AI Scout is optional. To enable it, configure `GROQ_API_KEY` as a server-side environment secret. You may optionally set `GROQ_MODEL`; the default model identifier is configured by the application. Never expose provider keys in frontend code or commit them to Git.
 
@@ -56,4 +56,15 @@ The auction pool is generated fictional simulation data, not an official IPL/lea
 4. For multiplayer, assign a different franchise to each manager before the host starts the auction.
 5. Complete the auction to review squad analysis, export results and (if configured) run AI Scout.
 
-The room code acts as the current invite credential. Share private-room codes only with intended participants. A production release should add account-backed participant authentication, stronger room authorization and automated integration tests before handling public competitive events.
+Room access uses a server-generated 256-bit participant token. Only its SHA-256 hash is stored; the raw token is returned once when a room is created or joined and held in the current browser tab. All room mutations validate the token, participant identity and host-only permissions; SignalR connections also require the token. Tokens expire after 30 days. Rooms created before token enforcement must be recreated. This is room-level access control, not account-backed identity or recovery; production competitive events still need user accounts, revocation/recovery flows, abuse monitoring and operational review.
+
+
+## Local match scoring security
+
+Creating a local match returns a one-time scoring token. Only that browser session can submit deliveries; other viewers can still open a read-only scorecard and receive live updates. The scoring token is hashed in the database and expires after 30 days. If the creating browser session is lost, create a new match to regain scoring access.
+
+The current local scorer is an MVP first-innings scorebook. It does not yet provide full player registration, ball-by-ball dismissal types, batting/bowling cards, innings two/target management or tournament administration.
+
+## Production database setup
+
+Set both `DATABASE_URL` and `AUCTION_DATABASE_URL` to separate PostgreSQL databases before deploying the .NET service. SQLite remains available for local development and automated tests; production startup deliberately fails if persistent PostgreSQL connections are missing.
