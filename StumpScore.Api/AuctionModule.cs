@@ -106,6 +106,31 @@ public static partial class AuctionModule
         new("p30","Samir Khan","India","Fast bowler",50,"Right-hand","Right-arm medium",77)
     ];
 
+    static AuctionModule()
+    {
+        string[] firstNames = ["Aarush","Akhil","Aman","Anirudh","Arnav","Atharv","Dev","Dhruv","Eshan","Harsh","Ishan","Kartik","Krish","Kunal","Laksh","Madhav","Manav","Mihir","Neel","Nirav","Om","Pranav","Reyansh","Ritvik","Rudra","Samar","Shaurya","Tanay","Ved","Vihaan"];
+        string[] surnames = ["Bhat","Chawla","Deshmukh","Ghosh","Iyer","Jain","Kapoor","Kulkarni","Malik","Menon","Mishra","Nair","Pandey","Patel","Rao","Reddy","Saxena","Shah","Sharma","Shetty","Singh","Sinha","Thakur","Varma","Verma","Yadav","Bose","Dutta","Khan","Joshi"];
+        string[] countries = ["India","Australia","England","New Zealand","South Africa","Afghanistan","Sri Lanka","Pakistan","West Indies"];
+        string[] roles = ["Batter","Batter","Wicketkeeper","All-rounder","Fast bowler","Spinner"];
+        for (var i = 0; i < 270; i++)
+        {
+            var role = roles[i % roles.Length];
+            var country = countries[(i * 7) % countries.Length];
+            var rating = 66 + ((i * 17) % 33);
+            var basePrice = rating >= 94 ? 200m : rating >= 88 ? 150m : rating >= 80 ? 100m : rating >= 73 ? 75m : 50m;
+            var batting = i % 2 == 0 ? "Right-hand" : "Left-hand";
+            var bowling = role switch
+            {
+                "Fast bowler" => i % 2 == 0 ? "Right-arm fast" : "Left-arm fast",
+                "Spinner" => i % 2 == 0 ? "Leg-spin" : "Left-arm orthodox",
+                "All-rounder" => i % 2 == 0 ? "Right-arm medium" : "Off-spin",
+                _ => "None"
+            };
+            var name = firstNames[i % firstNames.Length] + " " + surnames[(i / firstNames.Length) % surnames.Length];
+            PlayerPool.Add(new AuctionPlayer($"sim{i + 1:000}", name, country, role, basePrice, batting, bowling, rating));
+        }
+    }
+
     public static void Map(WebApplication app)
     {
         using (var scope = app.Services.CreateScope())
@@ -114,7 +139,7 @@ public static partial class AuctionModule
             db.Database.EnsureCreated();
         }
 
-        app.MapGet("/api/auction/health", () => Results.Ok(new { module = "StumpScore Auction Arena", version = "1.0.0", player_pool = PlayerPool.Count, modes = new[] { "solo", "multiplayer" } }));
+        app.MapGet("/api/auction/health", () => Results.Ok(new { module = "StumpScore Auction Arena", version = "2.0.0", player_pool = PlayerPool.Count, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }));
         app.MapGet("/api/auction/players", (string? search, string? role, string? country) =>
         {
             var rows = PlayerPool.AsEnumerable();
@@ -125,8 +150,8 @@ public static partial class AuctionModule
         });
         app.MapGet("/api/auction/rooms", async (AuctionDb db, CancellationToken ct) =>
         {
-            var rooms = await db.Rooms.Where(x => x.Status != "completed").OrderByDescending(x => x.CreatedAt).Take(50).ToListAsync(ct);
-            return Results.Ok(rooms.Select(x => new { x.Code, x.Name, x.Host, x.Mode, x.Status, x.CreatedAt, state = Read(x).Teams.Select(t => new { t.Id, t.Name, t.Purse, squad_size = t.Squad.Count }) }));
+            var rooms = await db.Rooms.Where(x => x.Status != "completed").OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct);
+            return Results.Ok(rooms.Where(x => Read(x).IsPublic).Select(x => new { x.Code, x.Name, x.Host, x.Mode, x.Status, x.CreatedAt, format = Read(x).Format, state = Read(x).Teams.Select(t => new { t.Id, t.Name, t.Purse, squad_size = t.Squad.Count }) }));
         });
         app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, CancellationToken ct) =>
         {
@@ -136,7 +161,7 @@ public static partial class AuctionModule
             if (format is not ("mega" or "classic11" or "sprint5"))
                 return Results.UnprocessableEntity(new { detail = "Choose Mega Auction, 11-Classic or 5-Sprint." });
             var squadLimit = format switch { "classic11" => 11, "sprint5" => 5, _ => request.SquadLimit };
-            if (request.TeamCount is < 2 or > 10 || request.Purse is < 100 or > 100000 || squadLimit is < 5 or > 30 || request.OverseasLimit is < 0 or > 8 || request.BidTimerSeconds is < 10 or > 60)
+            if (request.TeamCount is < 2 or > 10 || request.Purse is < 100 or > 100000 || squadLimit < (format == "sprint5" ? 5 : 11) || squadLimit > 30 || request.OverseasLimit is < 0 or > 8 || request.BidTimerSeconds is < 10 or > 60)
                 return Results.UnprocessableEntity(new { detail = "Auction settings are outside supported limits." });
             var code = NewCode();
             var teams = FranchiseNames.Take(request.TeamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", request.Purse, [], 0)).ToList();
@@ -198,7 +223,7 @@ public static partial class AuctionModule
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
                 var minimumRoster = state.Format == "sprint5" ? 5 : 11;
                 var minimumReserve = Math.Max(0, minimumRoster - (team.Squad.Count + 1)) * 50m;
-                if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException($"Keep at least ₹{minimumReserve:0.##} lakh available to complete an 11-player squad.");
+                if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException($"Keep at least ₹{minimumReserve:0.##} lakh available to complete a {minimumRoster}-player squad.");
                 if (team.Squad.Count >= state.SquadLimit) throw new AuctionRuleException("Your squad is full.");
                 if (IsOverseas(player) && team.OverseasCount >= state.OverseasLimit) throw new AuctionRuleException("Your overseas-player quota is full.");
                 state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
