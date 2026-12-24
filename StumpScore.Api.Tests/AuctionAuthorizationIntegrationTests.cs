@@ -83,8 +83,8 @@ public sealed class AuctionAuthorizationIntegrationTests
         using var client = factory.CreateClient();
         var create = await client.PostAsJsonAsync("/api/matches", new
         {
-            teamA = "Harbour XI",
-            teamB = "Valley XI",
+            team_a = "Harbour XI",
+            team_b = "Valley XI",
             venue = "Community Ground",
             overs = 20
         });
