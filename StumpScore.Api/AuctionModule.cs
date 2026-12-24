@@ -186,6 +186,7 @@ public static partial class AuctionModule
             return await Mutate(code, db, hub, ct, state =>
             {
                 if (state.Status != "live") throw new AuctionRuleException("Bidding is not live.");
+                if (state.IsPaused) throw new AuctionRuleException("The auction is paused.");
                 if (state.BidDeadline <= DateTimeOffset.UtcNow) throw new AuctionRuleException("The bidding timer has expired. Advance the auction.");
                 var player = CurrentPlayer(state);
                 var team = state.Teams.FirstOrDefault(t => t.Owner.Equals(request.Participant, StringComparison.OrdinalIgnoreCase));
@@ -211,6 +212,8 @@ public static partial class AuctionModule
             {
                 if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can advance the auction.");
                 if (state.Status != "live") throw new AuctionRuleException("Auction is not live.");
+                if (state.IsPaused) throw new AuctionRuleException("Resume the auction before skipping a player.");
+                if (state.IsPaused) throw new AuctionRuleException("Resume the auction before advancing.");
                 if (state.BidDeadline > DateTimeOffset.UtcNow) throw new AuctionRuleException("Wait for the bidding timer to expire.");
                 var player = CurrentPlayer(state);
                 if (state.HighestBidTeamId is not null)
@@ -241,6 +244,7 @@ public static partial class AuctionModule
             return await Mutate(code, db, hub, ct, state =>
             {
                 if (state.Status != "live") throw new AuctionRuleException("AI bidding is available while an auction is live.");
+                if (state.IsPaused) throw new AuctionRuleException("The auction is paused.");
                 var player = CurrentPlayer(state);
                 var nextBid = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
                 var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= nextBid + Math.Max(0, (state.Format == "sprint5" ? 5 : 11) - (t.Squad.Count + 1)) * 50m && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
