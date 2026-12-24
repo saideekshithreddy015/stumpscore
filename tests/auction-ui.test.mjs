@@ -138,7 +138,7 @@ test("historical replay uses real sold-player lots, pre-auction squads and aucti
   assert.match(seed, /providerByName/);
   assert.match(module, /AuctionLotCount = auctionLots.Count/);
   assert.match(module, /IplAuctionSeedBuilder.Build/);
-  assert.match(module, /LotCount\(state\)/);
+  assert.match(module, /SettleOrOpenRtm\(state/);
   assert.match(advanced, /LotCount\(state\)/);
 });
 
