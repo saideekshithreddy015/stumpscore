@@ -168,6 +168,14 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<StumpScoreDb>();
     db.Database.EnsureCreated();
+    db.Database.ExecuteSqlRaw("""
+        CREATE TABLE IF NOT EXISTS MatchAccessTokens (
+            MatchId TEXT NOT NULL PRIMARY KEY,
+            TokenHash TEXT NOT NULL,
+            CreatedAt TEXT NOT NULL,
+            RevokedAt TEXT NULL
+        );
+        """);
 }
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -226,9 +234,16 @@ app.MapPost("/api/matches", async (CreateMatchRequest request, StumpScoreDb db, 
         ScoreJson = JsonSerializer.Serialize(state.Snapshot(), ScoreJson.Options),
         CreatedAt = DateTimeOffset.UtcNow
     };
+    var scoringToken = AuctionAccessSecurity.CreateToken();
     db.Matches.Add(match);
+    db.MatchAccessTokens.Add(new MatchAccessToken
+    {
+        MatchId = match.Id,
+        TokenHash = AuctionAccessSecurity.Hash(scoringToken),
+        CreatedAt = DateTimeOffset.UtcNow
+    });
     await db.SaveChangesAsync(ct);
-    return Results.Created($"/api/matches/{match.Id}", MatchDto.From(match));
+    return Results.Created($"/api/matches/{match.Id}", new { match = MatchDto.From(match), scoring_token = scoringToken });
 });
 
 app.MapGet("/api/matches/{matchId}", async (string matchId, StumpScoreDb db, CancellationToken ct) =>
@@ -238,8 +253,16 @@ app.MapGet("/api/matches/{matchId}", async (string matchId, StumpScoreDb db, Can
 });
 
 app.MapPost("/api/matches/{matchId}/deliveries", async (
-    string matchId, DeliveryRequest request, StumpScoreDb db, IHubContext<MatchHub> hub, CancellationToken ct) =>
+    string matchId, DeliveryRequest request, HttpContext context, StumpScoreDb db, IHubContext<MatchHub> hub, CancellationToken ct) =>
 {
+    var scoringToken = context.Request.Headers["X-Scoring-Token"].ToString();
+    if (string.IsNullOrWhiteSpace(scoringToken))
+        return Results.Unauthorized();
+    var access = await db.MatchAccessTokens.AsNoTracking().SingleOrDefaultAsync(x =>
+        x.MatchId == matchId && x.TokenHash == AuctionAccessSecurity.Hash(scoringToken)
+        && x.RevokedAt == null && x.CreatedAt >= DateTimeOffset.UtcNow.AddDays(-30), ct);
+    if (access is null) return Results.Unauthorized();
+
     var match = await db.Matches.FindAsync([matchId], ct);
     if (match is null) return Results.NotFound(new { detail = "Match not found." });
 
@@ -275,11 +298,22 @@ app.Run();
 public sealed class StumpScoreDb(DbContextOptions<StumpScoreDb> options) : DbContext(options)
 {
     public DbSet<CricketMatch> Matches => Set<CricketMatch>();
+    public DbSet<MatchAccessToken> MatchAccessTokens => Set<MatchAccessToken>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CricketMatch>().HasKey(x => x.Id);
         modelBuilder.Entity<CricketMatch>().Property(x => x.ScoreJson).HasDefaultValue("{}");
+        modelBuilder.Entity<MatchAccessToken>().ToTable("MatchAccessTokens");
+        modelBuilder.Entity<MatchAccessToken>().HasKey(x => x.MatchId);
     }
+}
+
+public sealed class MatchAccessToken
+{
+    public string MatchId { get; set; } = "";
+    public string TokenHash { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
 }
 
 public sealed class CricketMatch
