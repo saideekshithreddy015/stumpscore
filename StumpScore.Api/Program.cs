@@ -298,9 +298,10 @@ app.MapPost("/api/matches/{matchId}/deliveries", async (
     var scoringToken = context.Request.Headers["X-Scoring-Token"].ToString();
     if (string.IsNullOrWhiteSpace(scoringToken))
         return Results.Unauthorized();
+    var tokenExpiry = DateTimeOffset.UtcNow.AddDays(-30);
     var access = await db.MatchAccessTokens.AsNoTracking().SingleOrDefaultAsync(x =>
         x.MatchId == matchId && x.TokenHash == AuctionAccessSecurity.Hash(scoringToken)
-        && x.RevokedAt == null && x.CreatedAt >= DateTimeOffset.UtcNow.AddDays(-30), ct);
+        && x.RevokedAt == null && x.CreatedAt >= tokenExpiry, ct);
     if (access is null) return Results.Unauthorized();
 
     var match = await db.Matches.FindAsync([matchId], ct);
