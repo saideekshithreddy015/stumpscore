@@ -66,7 +66,7 @@ public static class IplAuctionHistory
         if (year == 2012) return ["Chennai Super Kings", "Delhi Daredevils", "Kings XI Punjab", "Kolkata Knight Riders", "Mumbai Indians", "Rajasthan Royals", "Royal Challengers Bangalore", "Deccan Chargers", "Pune Warriors India"];
         if (year == 2013) return ["Chennai Super Kings", "Delhi Daredevils", "Kings XI Punjab", "Kolkata Knight Riders", "Mumbai Indians", "Rajasthan Royals", "Royal Challengers Bangalore", "Sunrisers Hyderabad", "Pune Warriors India"];
         if (year <= 2015) return ["Chennai Super Kings", "Delhi Daredevils", "Kings XI Punjab", "Kolkata Knight Riders", "Mumbai Indians", "Rajasthan Royals", "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
-        if (year <= 2017) return ["Delhi Daredevils", "Gujarat Lions", "Kolkata Knight Riders", "Kings XI Punjab", "Mumbai Indians", "Rising Pune Supergiant", "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
+        if (year <= 2017) return ["Delhi Daredevils", "Gujarat Lions", "Kolkata Knight Riders", "Kings XI Punjab", "Mumbai Indians", year == 2016 ? "Rising Pune Supergiants" : "Rising Pune Supergiant", "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
         if (year <= 2021) return ["Chennai Super Kings", year == 2018 ? "Delhi Daredevils" : "Delhi Capitals", year == 2021 ? "Punjab Kings" : "Kings XI Punjab", "Kolkata Knight Riders", "Mumbai Indians", "Rajasthan Royals", "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
         return ["Chennai Super Kings", "Delhi Capitals", "Gujarat Titans", "Kolkata Knight Riders", "Lucknow Super Giants", "Mumbai Indians", "Punjab Kings", "Rajasthan Royals", year >= 2024 ? "Royal Challengers Bengaluru" : "Royal Challengers Bangalore", "Sunrisers Hyderabad"];
     }
