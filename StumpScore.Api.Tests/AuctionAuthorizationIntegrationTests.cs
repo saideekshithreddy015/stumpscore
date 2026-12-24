@@ -160,7 +160,7 @@ public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
 
 public sealed class TestSportmonksHttpClientFactory : IHttpClientFactory
 {
-    public HttpClient CreateClient(string name) => new(new TestSportmonksHandler());
+    public HttpClient CreateClient(string name) => new(new TestSportmonksHandler()) { BaseAddress = new Uri("https://cricket.sportmonks.com/api/v2.0/") };
 }
 
 public sealed class TestSportmonksHandler : HttpMessageHandler
