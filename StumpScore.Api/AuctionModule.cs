@@ -152,12 +152,12 @@ public static partial class AuctionModule
         }
 
         app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
-        app.MapGet("/api/auction/players", async (string? search, string? role, string? country, int page, int pageSize, IHttpClientFactory factory, CancellationToken ct) =>
+        app.MapGet("/api/auction/players", async (string? search, string? role, string? country, IHttpClientFactory factory, CancellationToken ct, int page = 1, int pageSize = 60) =>
         {
             var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
             if (catalog.Players.Count == 0)
                 return Results.Problem(catalog.Error ?? "The real-player catalogue is unavailable. No fictional fallback is used.", statusCode: StatusCodes.Status503ServiceUnavailable);
-            page = Math.Max(1, page);
+            page = Math.Clamp(page, 1, 100000);
             pageSize = Math.Clamp(pageSize <= 0 ? 60 : pageSize, 1, 100);
             IEnumerable<AuctionPlayer> rows = catalog.Players;
             if (!string.IsNullOrWhiteSpace(search)) rows = rows.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
