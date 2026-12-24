@@ -262,10 +262,12 @@ async function loadIplHistory() {
       return;
     }
     const rows = (result.sold_players || []).slice(0,60);
-    table.innerHTML = '<div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Sold price</th><th>Teams bidding</th><th>Highest losing bid</th><th>RTM</th></tr></thead><tbody>'+rows.map(item=>{
+    table.innerHTML = '<h3>Actual sold-player bidding records</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Sold price</th><th>Teams bidding</th><th>Highest losing bid</th><th>RTM</th></tr></thead><tbody>'+rows.map(item=>{
       const runner = item.bidding_history?.find(x=>x.underbidder==="true");
       return '<tr><td><b>'+esc(item.name)+'</b><small>'+esc(item.player?.country || "")+' · '+esc(item.player?.role || "")+'</small></td><td>'+esc(item.winner || "—")+'</td><td>'+esc(formatProfileMoney({currency:"INR"},Number(item.sold_price_lakh)))+'</td><td>'+esc(item.bidders || "—")+'</td><td>'+esc(runner ? formatProfileMoney({currency:"INR"},Number(runner.last_bid_lakh)) : "—")+'</td><td>'+ (item.rtm==="true" ? "Yes" : "No")+'</td></tr>';
-    }).join("")+'</tbody></table></div><p class="hint">Showing '+rows.length+' of '+(result.sold_players || []).length+' recorded sold-player bidding histories. Contract/performance records: '+(result.contracts || []).length+'.</p>';
+    }).join("")+'</tbody></table></div><p class="hint">Showing '+rows.length+' of '+(result.sold_players || []).length+' recorded sold-player bidding histories.</p>';
+    const contracts = (result.contracts || []).slice().sort((a,b)=>Number(b.price_lakh||0)-Number(a.price_lakh||0)).slice(0,50);
+    table.insertAdjacentHTML("beforeend",'<h3>Squad contracts and season performance</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Franchise</th><th>Acquisition</th><th>Contract</th><th>Matches</th><th>Runs</th><th>Wickets</th><th>Strike rate</th><th>Economy</th></tr></thead><tbody>'+contracts.map(item=>'<tr><td><b>'+esc(item.name)+'</b></td><td>'+esc(item.team_name||"—")+'</td><td>'+esc(item.how||"—")+'</td><td>'+esc(item.price_lakh==null?"—":formatProfileMoney({currency:"INR"},Number(item.price_lakh)))+'</td><td>'+esc(item.matches??"—")+'</td><td>'+esc(item.runs??"—")+'</td><td>'+esc(item.wickets??"—")+'</td><td>'+esc(item.strike_rate??"—")+'</td><td>'+esc(item.economy??"—")+'</td></tr>').join("")+'</tbody></table></div><p class="hint">Showing '+contracts.length+' highest-value contract rows from '+(result.contracts || []).length+' available records. Performance fields are unavailable for IPL 2027 in this source.</p>';
   } catch (error) { summary.textContent = "Auction archive unavailable: " + error.message; }
 }
 
