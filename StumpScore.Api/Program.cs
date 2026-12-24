@@ -10,6 +10,7 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.AddFilter("System.Net.Http.HttpClient.sportmonks", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient.sportmonks-catalog", LogLevel.Warning);
 if (builder.Environment.IsProduction()
     && (!IsPostgresConnection(Environment.GetEnvironmentVariable("DATABASE_URL"))
         || !IsPostgresConnection(Environment.GetEnvironmentVariable("AUCTION_DATABASE_URL"))))
