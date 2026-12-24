@@ -98,6 +98,7 @@ async function renderComplete() {
     ]);
     $("#final-analysis").innerHTML = legacy.map(team => '<div class="analysis-card"><b>'+esc(team.team)+'</b><strong>'+team.squad_rating+'/100</strong><p>'+team.players+' players · '+team.overseas+' overseas · '+money(team.purse_remaining)+' left</p><p>'+esc(Object.entries(team.role_counts||{}).map(([role,count])=>role+": "+count).join(" · "))+'</p><p>'+esc(team.verdict)+'</p></div>').join("");
     $("#scout-report").innerHTML = scout.reports.map(team => '<div class="analysis-card scout-card"><div class="grade">'+esc(team.grade)+'</div><b>'+esc(team.team)+'</b><strong>'+team.rating+'/100</strong><p>'+team.squad_size+'/'+team.required_players+' players · '+team.overseas+' overseas</p><p>'+esc(Object.entries(team.role_counts||{}).map(([role,count])=>role+": "+count).join(" · "))+'</p><p>'+esc(team.verdict)+'</p></div>').join("");
+    $("#run-ai-scout").classList.toggle("hidden", !isHost());
     renderTradeDesk();
   } catch (error) { $("#scout-report").textContent = "Scout report unavailable: " + error.message; }
 }
