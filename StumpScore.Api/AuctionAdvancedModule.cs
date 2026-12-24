@@ -286,6 +286,41 @@ public static partial class AuctionModule
         if (state.Activity.Count > 200) state.Activity.RemoveRange(0, state.Activity.Count - 200);
     }
 
+    private static AuctionState SettleOrOpenRtm(AuctionState state, DateTimeOffset now)
+    {
+        if (state.RtmWindowOpen)
+        {
+            if (state.RtmDeadline > now) return state;
+            state = state with { RtmWindowOpen = false, RtmDeadline = null };
+            return SettleAndMove(state, now);
+        }
+        if (state.HighestBidTeamId is not null)
+        {
+            var player = CurrentPlayer(state);
+            if (player.RtmTeamId is not null && player.RtmTeamId != state.HighestBidTeamId)
+            {
+                var original = state.Teams.FirstOrDefault(team => team.Id == player.RtmTeamId);
+                if (original is not null && original.RtmRemaining > 0 && original.Purse >= state.CurrentBid
+                    && original.Squad.Count < state.SquadLimit
+                    && (!IsOverseas(player) || original.OverseasCount < state.OverseasLimit))
+                {
+                    var deadline = now.AddSeconds(8);
+                    state = state with
+                    {
+                        RtmWindowOpen = true,
+                        RtmDeadline = deadline,
+                        BidDeadline = deadline,
+                        NextAiActionAt = null,
+                        LastResult = $"RTM window open: {original.Name} can match {MoneyLabel(state, state.CurrentBid)} for {player.Name}."
+                    };
+                    AddActivity(state, "rtm_window", original.Name, $"Right to Match opened for {player.Name}.");
+                    return state;
+                }
+            }
+        }
+        return SettleAndMove(state, now);
+    }
+
     private static AuctionState SettleAndMove(AuctionState state, DateTimeOffset now, bool forceUnsold = false)
     {
         var player = CurrentPlayer(state);
@@ -317,7 +352,7 @@ public static partial class AuctionModule
         if (next >= LotCount(state))
         {
             var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
-            state = state with { Status = "completed", CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, NextAiActionAt = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
+            state = state with { Status = "completed", CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, NextAiActionAt = null, RtmWindowOpen = false, RtmDeadline = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
             AddActivity(state, "completed", "Auction", $"Auction completed. {champion.Name} leads the squad ratings.");
         }
         else
