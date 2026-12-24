@@ -261,6 +261,7 @@ function applyIplSeason() {
     const purse = $("#create-room [name=purse]");
     if (purse) purse.value = "120";
     $("#ipl-season-summary").textContent = "Custom mode: use StumpScore's own purse, squad and overseas settings.";
+    loadFranchiseOptions();
     return;
   }
   const teamSelect = $("#create-room [name=team_count]");
@@ -274,7 +275,25 @@ function applyIplSeason() {
   $("#create-room [name=overseas_limit]").value = String(profile.overseas_squad_limit);
   $("#create-room [name=overseas_limit]").max = "11";
   $("#create-room [name=format]").value = "mega";
+  loadFranchiseOptions();
   $("#ipl-season-summary").textContent = profile.season + " · " + profile.auction_type.toUpperCase() + " · " + formatProfileMoney(profile,profile.purse_units) + " purse cap per franchise · " + profile.team_count + " teams · " + profile.min_squad + "–" + profile.max_squad + " squad players · max " + profile.overseas_squad_limit + " overseas in squad / " + profile.overseas_playing_xi_limit + " in XI · " + profile.retention_limit + " combined retention/RTM limit · up to " + profile.rtm_limit + " RTM cards where applicable. " + (profile.retained_players_count == null ? "" : "Recorded retained/carried: " + profile.retained_players_count + ". ") + (profile.available_auction_slots == null ? "" : "Open slots: " + profile.available_auction_slots + ". ") + profile.rules_note + " SEASON POOL STATUS: " + (profile.auction_pool_ready ? "VERIFIED AND READY" : "NOT READY — complete official entrant and retained-squad snapshots are still required; no other season's players will be shown.");
+}
+async function loadFranchiseOptions() {
+  const season = $("#ipl-season")?.value || "";
+  const count = Number($("#create-room [name=team_count]")?.value || 10);
+  const select = $("#franchise-choice");
+  if (!select) return;
+  const query = new URLSearchParams({count:String(count)});
+  if (season) query.set("season",season);
+  const previous = select.value;
+  try {
+    const result = await api("/api/auction/franchises?"+query.toString());
+    select.innerHTML = result.franchises.map(name => '<option value="'+esc(name)+'">'+esc(name)+'</option>').join("");
+    if (result.franchises.includes(previous)) select.value = previous;
+  } catch (error) {
+    select.innerHTML = '<option value="">Franchise list unavailable</option>';
+    $("#create-message").textContent = "Could not load franchises: " + error.message;
+  }
 }
 async function loadIplHistory() {
   const season = $("#archive-season").value;
@@ -413,6 +432,7 @@ $("#create-room").addEventListener("submit", async event => {
     overseas_limit:Number(form.get("overseas_limit") || 8),
     bid_timer_seconds:Number(form.get("bid_timer_seconds") || 20),
     ipl_season:form.get("ipl_season") ? Number(form.get("ipl_season")) : null,
+    franchise:String(form.get("franchise") || ""),
     is_public:String(form.get("is_public")) === "true"
   };
   const message=$("#create-message");
@@ -552,4 +572,5 @@ if (!timerLoop) timerLoop = setInterval(updateTimer,250);
 syncServerClock(); setInterval(syncServerClock,30000); loadAuctionStats(); loadRooms(); loadPlayers(); loadRoomFromQuery();
 
 $("#ipl-season").addEventListener("change",applyIplSeason);
+$("#create-room [name=team_count]").addEventListener("change",loadFranchiseOptions);
 loadIplProfiles();
