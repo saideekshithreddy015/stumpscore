@@ -90,3 +90,39 @@ test("Sportmonks player token URLs are excluded from informational HTTP logs", (
   const program = readFileSync(new URL("../StumpScore.Api/Program.cs", import.meta.url), "utf8");
   assert.match(program, /HttpClient\.sportmonks-catalog", LogLevel\.Warning/);
 });
+
+
+test("IPL historical archive and season selector cover every season from 2008 through 2027", () => {
+  const rules = readFileSync(new URL("../StumpScore.Api/IplAuctionHistory.cs", import.meta.url), "utf8");
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  const data = readFileSync(new URL("../StumpScore.Api/wwwroot/data/ipl-auction-history.json", import.meta.url), "utf8");
+  for (let season = 2008; season <= 2027; season++) {
+    assert.match(rules, new RegExp("new\\(" + season + ","));
+    assert.match(html, new RegExp('<option value="' + season + '">IPL ' + season));
+  }
+  assert.match(module, /\/api\/auction\/ipl\/seasons/);
+  assert.match(module, /\/api\/auction\/ipl\/history/);
+  assert.match(module, /IplSeason = profile\?\.Season/);
+  assert.match(module, /Currency = currency/);
+  assert.match(js, /applyIplSeason/);
+  assert.match(js, /loadIplHistory/);
+  assert.match(data, /"season":"2027"/);
+  assert.match(data, /"season":"2018"/);
+});
+
+test("historical IPL profile uses correct franchise count, currency and purse presets", () => {
+  const rules = readFileSync(new URL("../StumpScore.Api/IplAuctionHistory.cs", import.meta.url), "utf8");
+  assert.match(rules, /new\(2008,"initial","USD",5000,8/);
+  assert.match(rules, /new\(2011,"mega","USD",9000,10/);
+  assert.match(rules, /new\(2014,"mega","INR",6000,8/);
+  assert.match(rules, /new\(2022,"mega","INR",9000,10/);
+  assert.match(rules, /new\(2025,"mega","INR",12000,10/);
+  assert.match(rules, /new\(2027,"mini","INR",13000,10/);
+  assert.match(rules, /IplAuctionHistory.TeamNames\(profile\?\.Season\)/);
+});
+
+test("IPL auction data attribution is present", () => {
+  const attribution = readFileSync(new URL("../IPL-AUCTION-DATA-ATTRIBUTION.md", import.meta.url), "utf8");
+  assert.match(attribution, /CC BY 4.0/);
+  assert.match(attribution, /iplt20players.com/);
+});
