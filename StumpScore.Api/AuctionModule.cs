@@ -167,6 +167,7 @@ public static class AuctionModule
                 if (state.HighestBidTeamId == team.Id) throw new AuctionRuleException("Your franchise already holds the highest bid.");
                 var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
                 if (request.Amount < minimum) throw new AuctionRuleException($"Next valid bid is {minimum:0.##} lakhs.");
+                if ((request.Amount - minimum) % Increment(minimum) != 0) throw new AuctionRuleException($"Use valid bid steps of ₹{Increment(minimum):0.##} lakh.");
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
                 var minimumReserve = Math.Max(0, 11 - (team.Squad.Count + 1)) * 50m;
                 if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException($"Keep at least ₹{minimumReserve:0.##} lakh available to complete an 11-player squad.");
@@ -214,7 +215,8 @@ public static class AuctionModule
             {
                 if (state.Status != "live") throw new AuctionRuleException("AI bidding is available while an auction is live.");
                 var player = CurrentPlayer(state);
-                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= (state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid)) && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
+                var nextBid = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
+                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= nextBid + Math.Max(0, 11 - (t.Squad.Count + 1)) * 50m && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
                 var ai = candidates.FirstOrDefault(t => AiInterest(state, t, player) > 35 && Random.Shared.Next(100) < Math.Clamp(AiInterest(state, t, player), 5, 90));
                 if (ai is null) throw new AuctionRuleException("No AI franchise is willing to bid at this price.");
                 var amount = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
@@ -329,9 +331,40 @@ public static class AuctionModule
     private static AuctionPlayer CurrentPlayer(AuctionState s) => s.Players[s.CurrentPlayerIndex];
     private static bool IsOverseas(AuctionPlayer p) => p.Country != "India";
     private static decimal Increment(decimal bid) => bid < 100 ? 5 : bid < 500 ? 10 : bid < 1000 ? 20 : 25;
-    private static int AiInterest(AuctionState s, AuctionTeam t, AuctionPlayer p) => p.Rating - (t.Squad.Count * 2) + (t.Squad.Any(id => s.Players.First(x => x.Id == id).Role != p.Role) ? 8 : 0) - (t.Purse < p.BasePrice * 3 ? 25 : 0);
+    private static int AiInterest(AuctionState s, AuctionTeam t, AuctionPlayer p)
+    {
+        var squad = s.Players.Where(x => t.Squad.Contains(x.Id)).ToList();
+        var sameRole = squad.Count(x => x.Role == p.Role);
+        var roleNeed = p.Role switch
+        {
+            "Batter" => Math.Max(0, 5 - squad.Count(x => x.Role == "Batter")) * 3,
+            "Wicketkeeper" => squad.Any(x => x.Role == "Wicketkeeper") ? -18 : 16,
+            "All-rounder" => Math.Max(0, 3 - squad.Count(x => x.Role == "All-rounder")) * 4,
+            "Fast bowler" => Math.Max(0, 4 - squad.Count(x => x.Role == "Fast bowler")) * 4,
+            "Spinner" => Math.Max(0, 2 - squad.Count(x => x.Role == "Spinner")) * 4,
+            _ => 0
+        };
+        return p.Rating + roleNeed - (sameRole * 4) - (t.Squad.Count * 2) - (t.Purse < p.BasePrice * 3 ? 25 : 0);
+    }
     private static int SquadRating(AuctionState s, AuctionTeam t) => t.Squad.Count == 0 ? 0 : (int)Math.Round(t.Squad.Sum(id => s.Players.First(p => p.Id == id).Rating) / (double)t.Squad.Count);
-    private static string Verdict(AuctionState s, AuctionTeam t) => t.Squad.Count < 11 ? "Needs more players before a balanced XI can be assessed." : SquadRating(s, t) >= 88 ? "Elite squad core. Strong top-end quality." : SquadRating(s, t) >= 82 ? "Competitive squad. Improve role balance." : "Rebuild the core with higher-rated specialists.";
+    private static string Verdict(AuctionState s, AuctionTeam t)
+    {
+        var squad = s.Players.Where(p => t.Squad.Contains(p.Id)).ToList();
+        if (squad.Count < 11) return "Needs more players before a balanced XI can be assessed.";
+        var batters = squad.Count(p => p.Role == "Batter");
+        var keepers = squad.Count(p => p.Role == "Wicketkeeper");
+        var allRounders = squad.Count(p => p.Role == "All-rounder");
+        var pace = squad.Count(p => p.Role == "Fast bowler");
+        var spin = squad.Count(p => p.Role == "Spinner");
+        var gaps = new List<string>();
+        if (batters < 4) gaps.Add("top-order batting");
+        if (keepers == 0) gaps.Add("a wicketkeeper");
+        if (allRounders < 2) gaps.Add("all-round depth");
+        if (pace < 3) gaps.Add("pace bowling");
+        if (spin < 1) gaps.Add("spin bowling");
+        if (gaps.Count > 0) return "Squad needs " + string.Join(", ", gaps) + ".";
+        return SquadRating(s, t) >= 88 ? "Elite, well-balanced squad with strong depth." : SquadRating(s, t) >= 82 ? "Competitive, balanced squad. Look for impact upgrades." : "Balanced structure; improve overall player quality.";
+    }
     private static class StateExtensions { }
     private static bool HostEquals(this AuctionState state, string host) => state.Participants.Any(p => p.Equals(host, StringComparison.OrdinalIgnoreCase)) && state.Participants[0].Equals(host, StringComparison.OrdinalIgnoreCase);
 }
