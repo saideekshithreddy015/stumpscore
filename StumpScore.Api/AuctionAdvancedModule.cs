@@ -1,0 +1,351 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+public static partial class AuctionModule
+{
+    private static void MapAdvanced(WebApplication app)
+    {
+        app.MapGet("/api/auction/formats", () => Results.Ok(new[]
+        {
+            new { id = "mega", name = "Mega Auction", squad_limit = "11–25", description = "Full franchise rebuild with purse strategy and overseas quotas." },
+            new { id = "classic11", name = "11-Classic", squad_limit = 11, description = "Build an exact playing XI. Every slot matters." },
+            new { id = "sprint5", name = "5-Sprint", squad_limit = 5, description = "Fast auction format for compact, high-impact squads." }
+        }));
+
+        app.MapGet("/api/auction/stats", async (AuctionDb db, CancellationToken ct) =>
+        {
+            var rooms = await db.Rooms.AsNoTracking().ToListAsync(ct);
+            var states = rooms.Select(Read).ToList();
+            return Results.Ok(new
+            {
+                total_auctions = states.Count,
+                completed_auctions = states.Count(x => x.Status == "completed"),
+                live_auctions = states.Count(x => x.Status == "live"),
+                total_players_sold = states.Sum(x => x.SoldPlayerIds.Count),
+                total_bids = states.Sum(x => x.BidHistory.Count),
+                total_participants = states.Sum(x => x.Participants.Count),
+                formats = states.GroupBy(x => x.Format).ToDictionary(x => x.Key, x => x.Count())
+            });
+        });
+
+        app.MapGet("/api/auction/rooms/{code}/history", async (string code, AuctionDb db, CancellationToken ct) =>
+        {
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            return room is null ? Results.NotFound(new { detail = "Auction room not found." }) :
+                Results.Ok(new { room = room.Code, bids = Read(room).BidHistory, sold = Read(room).SoldPlayerIds, unsold = Read(room).UnsoldPlayerIds });
+        });
+
+        app.MapGet("/api/auction/rooms/{code}/activity", async (string code, AuctionDb db, CancellationToken ct) =>
+        {
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            return room is null ? Results.NotFound(new { detail = "Auction room not found." }) :
+                Results.Ok(Read(room).Activity.OrderByDescending(x => x.At).Take(100));
+        });
+
+        app.MapPost("/api/auction/rooms/{code}/chat", async (string code, AuctionChatRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                var participant = request.Participant?.Trim() ?? "";
+                var message = request.Text?.Trim() ?? "";
+                if (!state.Participants.Any(x => x.Equals(participant, StringComparison.OrdinalIgnoreCase)))
+                    throw new AuctionRuleException("Join this room before using auction chat.");
+                if (message.Length is < 1 or > 300) throw new AuctionRuleException("Chat messages must contain 1–300 characters.");
+                state.Messages.Add(new AuctionMessage(Guid.NewGuid().ToString("N"), participant, message, DateTimeOffset.UtcNow));
+                if (state.Messages.Count > 100) state.Messages.RemoveRange(0, state.Messages.Count - 100);
+                AddActivity(state, "chat", participant, "Sent a room message.");
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapPost("/api/auction/rooms/{code}/pass", async (string code, AuctionChatRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                if (state.Status != "live" || state.IsPaused) throw new AuctionRuleException("The auction is not accepting pass votes.");
+                if (state.HighestBidTeamId is not null) throw new AuctionRuleException("A live highest bid is protected. The lot cannot be passed.");
+                var participant = request.Participant?.Trim() ?? "";
+                if (!state.Participants.Any(x => x.Equals(participant, StringComparison.OrdinalIgnoreCase)))
+                    throw new AuctionRuleException("Only room participants can vote to pass.");
+                var votes = state.PassVotes.TryGetValue(state.Players[state.CurrentPlayerIndex].Id, out var existing) ? existing : [];
+                if (!votes.Contains(participant, StringComparer.OrdinalIgnoreCase)) votes.Add(participant);
+                state.PassVotes[state.Players[state.CurrentPlayerIndex].Id] = votes;
+                AddActivity(state, "pass_vote", participant, "Voted to pass the current player.");
+                if (state.Participants.All(p => votes.Contains(p, StringComparer.OrdinalIgnoreCase)))
+                    state = SettleAndMove(state, DateTimeOffset.UtcNow, forceUnsold: true);
+                else state = state with { LastResult = $"Pass votes: {votes.Count}/{state.Participants.Count}." };
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapPost("/api/auction/rooms/{code}/pause", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                if (!state.HostEquals(host)) throw new AuctionRuleException("Only the host can pause the auction.");
+                if (state.Status != "live" || state.IsPaused) throw new AuctionRuleException("This auction cannot be paused right now.");
+                state = state with { IsPaused = true, PausedAt = DateTimeOffset.UtcNow, NextAiActionAt = null };
+                AddActivity(state, "paused", host, "Paused the auction clock.");
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapPost("/api/auction/rooms/{code}/resume", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                if (!state.HostEquals(host)) throw new AuctionRuleException("Only the host can resume the auction.");
+                if (!state.IsPaused || state.PausedAt is null) throw new AuctionRuleException("This auction is not paused.");
+                var now = DateTimeOffset.UtcNow;
+                var pausedFor = now - state.PausedAt.Value;
+                state = state with
+                {
+                    IsPaused = false, PausedAt = null,
+                    BidDeadline = state.BidDeadline?.Add(pausedFor),
+                    NextAiActionAt = now.AddSeconds(Random.Shared.Next(4, 9))
+                };
+                AddActivity(state, "resumed", host, "Resumed the auction clock.");
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapPost("/api/auction/rooms/{code}/finish", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                if (!state.HostEquals(host)) throw new AuctionRuleException("Only the host can finish the auction.");
+                if (state.Status != "live") throw new AuctionRuleException("Only a live auction can be finished.");
+                if (state.HighestBidTeamId is not null) throw new AuctionRuleException("Settle the current live bid before finishing.");
+                var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
+                state = state with { Status = "completed", BidDeadline = null, NextAiActionAt = null, ChampionTeamId = champion.Id, LastResult = $"Auction ended by the host. {champion.Name} leads the squad ratings." };
+                AddActivity(state, "completed", host, "Finished the auction.");
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapPost("/api/auction/rooms/{code}/trades", async (string code, AuctionTradeRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                if (state.Status != "completed") throw new AuctionRuleException("Squad trades open after the auction is complete.");
+                var participant = request.Participant?.Trim() ?? "";
+                var from = state.Teams.FirstOrDefault(t => t.Owner.Equals(participant, StringComparison.OrdinalIgnoreCase));
+                var to = state.Teams.FirstOrDefault(t => t.Id == request.TargetTeamId);
+                if (from is null || to is null || from.Id == to.Id) throw new AuctionRuleException("Choose your franchise and a different target franchise.");
+                if (to.Owner == "AI Franchise") throw new AuctionRuleException("Trades can only be proposed to a human-managed franchise.");
+                var offered = (request.OfferPlayerIds ?? []).Distinct().ToList();
+                var requested = (request.RequestPlayerIds ?? []).Distinct().ToList();
+                if (offered.Count + requested.Count == 0) throw new AuctionRuleException("Select at least one player to exchange.");
+                if (offered.Any(id => !from.Squad.Contains(id)) || requested.Any(id => !to.Squad.Contains(id)))
+                    throw new AuctionRuleException("Every selected player must belong to the correct franchise.");
+                if (state.Trades.Any(t => t.Status == "pending" && (t.FromTeamId == from.Id || t.ToTeamId == from.Id || t.FromTeamId == to.Id || t.ToTeamId == to.Id)))
+                    throw new AuctionRuleException("One of these franchises already has a pending trade.");
+                var now = DateTimeOffset.UtcNow;
+                state.Trades.Add(new AuctionTrade(Guid.NewGuid().ToString("N"), from.Id, to.Id, offered, requested, "pending", participant, now, now));
+                AddActivity(state, "trade_proposed", participant, $"Proposed a squad trade with {to.Name}.");
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapPost("/api/auction/rooms/{code}/trades/{tradeId}/respond", async (string code, string tradeId, AuctionTradeResponse request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+            await Mutate(code, db, hub, ct, state =>
+            {
+                var index = state.Trades.FindIndex(t => t.Id == tradeId && t.Status == "pending");
+                if (index < 0) throw new AuctionRuleException("Pending trade not found.");
+                var trade = state.Trades[index];
+                var target = state.Teams.First(t => t.Id == trade.ToTeamId);
+                var participant = request.Participant?.Trim() ?? "";
+                if (!target.Owner.Equals(participant, StringComparison.OrdinalIgnoreCase))
+                    throw new AuctionRuleException("Only the receiving franchise manager can respond.");
+                var now = DateTimeOffset.UtcNow;
+                if (!request.Accept)
+                {
+                    state.Trades[index] = trade with { Status = "rejected", UpdatedAt = now };
+                    AddActivity(state, "trade_rejected", participant, "Rejected a squad trade.");
+                }
+                else
+                {
+                    var fromIndex = state.Teams.FindIndex(t => t.Id == trade.FromTeamId);
+                    var toIndex = state.Teams.FindIndex(t => t.Id == trade.ToTeamId);
+                    var from = state.Teams[fromIndex];
+                    var to = state.Teams[toIndex];
+                    var outgoingFrom = trade.OfferedPlayerIds.Select(id => state.Players.First(p => p.Id == id)).ToList();
+                    var outgoingTo = trade.RequestedPlayerIds.Select(id => state.Players.First(p => p.Id == id)).ToList();
+                    var fromSquad = from.Squad.Except(trade.OfferedPlayerIds).Concat(trade.RequestedPlayerIds).ToList();
+                    var toSquad = to.Squad.Except(trade.RequestedPlayerIds).Concat(trade.OfferedPlayerIds).ToList();
+                    if (fromSquad.Count > state.SquadLimit || toSquad.Count > state.SquadLimit)
+                        throw new AuctionRuleException("This trade would exceed a squad limit.");
+                    var fromOverseas = fromSquad.Count(id => IsOverseas(state.Players.First(p => p.Id == id)));
+                    var toOverseas = toSquad.Count(id => IsOverseas(state.Players.First(p => p.Id == id)));
+                    if (fromOverseas > state.OverseasLimit || toOverseas > state.OverseasLimit)
+                        throw new AuctionRuleException("This trade would exceed an overseas-player limit.");
+                    state.Teams[fromIndex] = from with { Squad = fromSquad, OverseasCount = fromOverseas };
+                    state.Teams[toIndex] = to with { Squad = toSquad, OverseasCount = toOverseas };
+                    state.Trades[index] = trade with { Status = "accepted", UpdatedAt = now };
+                    AddActivity(state, "trade_accepted", participant, $"Accepted a squad trade with {from.Name}.");
+                }
+                Working[code.ToUpperInvariant()] = state;
+            }));
+
+        app.MapGet("/api/auction/rooms/{code}/scout-report", async (string code, AuctionDb db, CancellationToken ct) =>
+        {
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
+            var state = Read(room);
+            var reports = state.Teams.Select(team =>
+            {
+                var squad = state.Players.Where(p => team.Squad.Contains(p.Id)).ToList();
+                var counts = squad.GroupBy(p => p.Role).ToDictionary(g => g.Key, g => g.Count());
+                var average = squad.Count == 0 ? 0 : squad.Average(p => p.Rating);
+                var required = state.Format == "sprint5" ? 5 : 11;
+                var roleScore = state.Format == "sprint5"
+                    ? Math.Min(100, (counts.GetValueOrDefault("Batter") * 12) + (counts.GetValueOrDefault("All-rounder") * 16) + (counts.GetValueOrDefault("Fast bowler") * 16) + (counts.GetValueOrDefault("Spinner") * 12) + (counts.GetValueOrDefault("Wicketkeeper") * 12))
+                    : Math.Min(100, (Math.Min(5, counts.GetValueOrDefault("Batter")) * 10) + (Math.Min(1, counts.GetValueOrDefault("Wicketkeeper")) * 12) + (Math.Min(3, counts.GetValueOrDefault("All-rounder")) * 8) + (Math.Min(4, counts.GetValueOrDefault("Fast bowler")) * 7) + (Math.Min(2, counts.GetValueOrDefault("Spinner")) * 7));
+                var completion = Math.Min(1, squad.Count / (double)required);
+                var score = squad.Count == 0 ? 0 : (int)Math.Round((average * .62 + roleScore * .28 + Math.Min(100, completion * 100) * .10) * completion);
+                var grade = score >= 92 ? "A+" : score >= 86 ? "A" : score >= 80 ? "B+" : score >= 72 ? "B" : score >= 60 ? "C" : "D";
+                var gaps = new List<string>();
+                if (state.Format != "sprint5")
+                {
+                    if (counts.GetValueOrDefault("Batter") < 4) gaps.Add("top-order batting");
+                    if (counts.GetValueOrDefault("Wicketkeeper") == 0) gaps.Add("a wicketkeeper");
+                    if (counts.GetValueOrDefault("Fast bowler") < 3) gaps.Add("pace depth");
+                    if (counts.GetValueOrDefault("Spinner") < 1) gaps.Add("spin coverage");
+                    if (counts.GetValueOrDefault("All-rounder") < 2) gaps.Add("all-round options");
+                }
+                var verdict = squad.Count < required ? $"Incomplete squad: {squad.Count}/{required} players." :
+                    gaps.Count > 0 ? "Priority improvements: " + string.Join(", ", gaps) + "." :
+                    score >= 86 ? "Strong, balanced squad with high-impact options." : "Competitive base; improve role depth and overall quality.";
+                return new
+                {
+                    team_id = team.Id, team = team.Name, owner = team.Owner, rating = score, grade,
+                    verdict, squad_size = squad.Count, required_players = required,
+                    average_player_rating = Math.Round(average, 1), role_balance_score = roleScore,
+                    purse_remaining = team.Purse, overseas = team.OverseasCount, role_counts = counts,
+                    players = squad.Select(p => new { p.Id, p.Name, p.Role, p.Country, p.Rating, p.BasePrice })
+                };
+            }).OrderByDescending(x => x.rating).ToList();
+            return Results.Ok(new { engine = "StumpScore Scout Engine", format = state.Format, champion = reports.FirstOrDefault()?.team, reports });
+        });
+    }
+
+    private static void AddActivity(AuctionState state, string type, string actor, string summary)
+    {
+        state.Activity.Add(new AuctionActivity(Guid.NewGuid().ToString("N"), type, actor, summary, DateTimeOffset.UtcNow));
+        if (state.Activity.Count > 200) state.Activity.RemoveRange(0, state.Activity.Count - 200);
+    }
+
+    private static AuctionState SettleAndMove(AuctionState state, DateTimeOffset now, bool forceUnsold = false)
+    {
+        var player = CurrentPlayer(state);
+        if (!forceUnsold && state.HighestBidTeamId is not null)
+        {
+            var index = state.Teams.FindIndex(t => t.Id == state.HighestBidTeamId);
+            if (index >= 0)
+            {
+                var team = state.Teams[index];
+                state.Teams[index] = team with
+                {
+                    Purse = team.Purse - state.CurrentBid,
+                    Squad = [.. team.Squad, player.Id],
+                    OverseasCount = team.OverseasCount + (IsOverseas(player) ? 1 : 0)
+                };
+                state.SoldPlayerIds.Add(player.Id);
+                state = state with { LastResult = $"{player.Name} SOLD to {team.Name} for ₹{state.CurrentBid:0.##} lakh." };
+                AddActivity(state, "sold", team.Name, $"{player.Name} sold for ₹{state.CurrentBid:0.##} lakh.");
+            }
+        }
+        else
+        {
+            state.UnsoldPlayerIds.Add(player.Id);
+            state = state with { LastResult = $"{player.Name} went UNSOLD." };
+            AddActivity(state, "unsold", "Auction", $"{player.Name} went unsold.");
+        }
+
+        var next = state.CurrentPlayerIndex + 1;
+        if (next >= state.Players.Count)
+        {
+            var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
+            state = state with { Status = "completed", CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, NextAiActionAt = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
+            AddActivity(state, "completed", "Auction", $"Auction completed. {champion.Name} leads the squad ratings.");
+        }
+        else
+        {
+            state = state with
+            {
+                CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null,
+                BidDeadline = now.AddSeconds(state.BidTimerSeconds),
+                NextAiActionAt = state.AutoFillBots ? now.AddSeconds(Random.Shared.Next(4, 9)) : null,
+                PassVotes = new Dictionary<string, List<string>>()
+            };
+        }
+        return state;
+    }
+
+    internal static async Task ProcessTickAsync(AuctionDb db, IHubContext<AuctionHub> hub, string code, CancellationToken ct)
+    {
+        var key = code.ToUpperInvariant();
+        var gate = Locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var room = await db.Rooms.FindAsync([key], ct);
+            if (room is null || room.Status != "live") return;
+            var state = Read(room);
+            if (state.IsPaused) return;
+            var now = DateTimeOffset.UtcNow;
+            var changed = false;
+
+            if (state.BidDeadline is { } deadline && deadline <= now)
+            {
+                state = SettleAndMove(state, now);
+                changed = true;
+            }
+            else if (state.AutoFillBots && state.NextAiActionAt is { } aiAt && aiAt <= now && state.Status == "live")
+            {
+                var player = CurrentPlayer(state);
+                var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
+                var minimumRoster = state.Format == "sprint5" ? 5 : 11;
+                var candidates = state.Teams
+                    .Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId &&
+                        t.Purse >= minimum + Math.Max(0, minimumRoster - (t.Squad.Count + 1)) * 50m &&
+                        t.Squad.Count < state.SquadLimit &&
+                        (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit))
+                    .Select(t => new { Team = t, Interest = AiInterest(state, t, player) })
+                    .OrderByDescending(x => x.Interest).ToList();
+                var chosen = candidates.FirstOrDefault(x => x.Interest > 38 && Random.Shared.Next(100) < Math.Clamp(x.Interest - 18, 5, 88));
+                if (chosen is not null)
+                {
+                    state.BidHistory.Add(new AuctionBid(chosen.Team.Id, chosen.Team.Name, "AI Franchise", minimum, now));
+                    state = state with
+                    {
+                        CurrentBid = minimum, HighestBidTeamId = chosen.Team.Id,
+                        BidDeadline = now.AddSeconds(state.BidTimerSeconds),
+                        NextAiActionAt = now.AddSeconds(Random.Shared.Next(4, 9)),
+                        LastResult = $"{chosen.Team.Name} bids ₹{minimum:0.##} lakh for {player.Name}."
+                    };
+                    AddActivity(state, "ai_bid", chosen.Team.Name, $"Bid ₹{minimum:0.##} lakh for {player.Name}.");
+                }
+                else state = state with { NextAiActionAt = now.AddSeconds(Random.Shared.Next(3, 7)) };
+                changed = true;
+            }
+
+            if (!changed) return;
+            room.StateJson = JsonSerializer.Serialize(state, Json);
+            room.Status = state.Status;
+            room.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+            await hub.Clients.Group(key).SendAsync("AuctionUpdated", state, ct);
+        }
+        finally { gate.Release(); }
+    }
+}
+
+public sealed class AuctionTickerService(IServiceScopeFactory scopeFactory, IHubContext<AuctionHub> hub) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AuctionDb>();
+                var liveRooms = await db.Rooms.AsNoTracking().Where(x => x.Status == "live").Select(x => x.Code).ToListAsync(stoppingToken);
+                foreach (var code in liveRooms)
+                    await AuctionModule.ProcessTickAsync(db, hub, code, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch { await Task.Delay(1000, stoppingToken); }
+        }
+    }
+}
