@@ -44,7 +44,7 @@ public sealed class AuctionAuthorizationIntegrationTests
         var joinResponse = await client.PostAsJsonAsync($"/api/auction/rooms/{code}/join", new
         {
             participant = "Second Manager",
-            teamId
+            team_id = teamId
         });
         var joinText = await joinResponse.Content.ReadAsStringAsync();
         Assert.True(joinResponse.StatusCode == HttpStatusCode.OK, $"Join failed ({(int)joinResponse.StatusCode}): {joinText}");
