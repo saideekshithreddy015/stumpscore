@@ -100,6 +100,7 @@ function updateTimer() {
   if (!state || state.status !== "live") return;
   const remaining = state.is_paused ? Math.max(0, Math.ceil((new Date(state.bid_deadline || Date.now()) - (Date.now() + serverOffsetMs)) / 1000)) : Math.max(0, Math.ceil((new Date(state.bid_deadline || Date.now()) - Date.now()) / 1000));
   $("#timer").textContent = state.is_paused ? "Ⅱ" : remaining;
+  $("#timer").classList.toggle("urgent", !state.is_paused && remaining <= 5);
   $("#timer").style.borderColor = state.is_paused ? "#c79b48" : remaining <= 5 ? "#d76e59" : "#c79b48";
   $("#advance").disabled = !isHost() || state.is_paused || remaining > 0;
 }
