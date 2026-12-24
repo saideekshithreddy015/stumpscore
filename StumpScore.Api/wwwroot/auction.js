@@ -141,8 +141,15 @@ async function loadRooms() {
     const rooms = await api("/api/auction/rooms");
     $("#rooms-list").innerHTML = rooms.length ? rooms.map(room => '<div class="room-item"><span><b>'+esc(room.name)+'</b><br><small>'+room.code+' · '+room.mode+' · '+room.status+'</small></span><button data-room="'+room.code+'">View room</button></div>').join("") : "No active public rooms yet.";
     $("#rooms-list").querySelectorAll("[data-room]").forEach(button => button.addEventListener("click", async () => {
-      try { showRoom(await api("/api/auction/rooms/"+button.dataset.room)); }
-      catch (error) { alert(error.message); }
+      try {
+        const room = await api("/api/auction/rooms/"+button.dataset.room);
+        if (room.status === "lobby") {
+          $("#join-room [name=code]").value = room.code;
+          $("#join-room [name=code]").dispatchEvent(new Event("change"));
+          $("#join-message").textContent = "Room selected. Enter your manager name and join a franchise.";
+          $("#join-room").scrollIntoView({behavior:"smooth",block:"center"});
+        } else showRoom(room);
+      } catch (error) { alert(error.message); }
     }));
   } catch { $("#rooms-list").textContent = "Room list unavailable."; }
 }
@@ -159,9 +166,21 @@ async function loadPlayers() {
 $("#player-search").addEventListener("input",loadPlayers);
 $("#role-filter").addEventListener("change",loadPlayers);
 $("#country-filter").addEventListener("change",loadPlayers);
-function loadRoomFromQuery() {
+async function loadRoomFromQuery() {
   const code = new URLSearchParams(location.search).get("room");
-  if (code) api("/api/auction/rooms/"+code).then(showRoom).catch(() => {});
+  if (!code) return;
+  $("#join-room [name=code]").value = code.toUpperCase();
+  try {
+    const room = await api("/api/auction/rooms/"+code.toUpperCase());
+    $("#join-team").innerHTML = room.teams.filter(team => team.owner === "AI Franchise").map(team => '<option value="'+team.id+'">'+esc(team.name)+'</option>').join("") || '<option value="">No franchises available</option>';
+    if (room.status === "lobby") {
+      $("#join-message").textContent = "Invite link recognised. Enter your manager name and choose a franchise.";
+      $("#join-room").scrollIntoView({behavior:"smooth",block:"center"});
+    } else {
+      $("#join-message").textContent = "This auction has already started. Showing a live room preview.";
+      showRoom(room);
+    }
+  } catch (error) { $("#join-message").textContent = error.message; }
 }
 if (!timerLoop) timerLoop = setInterval(updateTimer,250);
 syncServerClock(); setInterval(syncServerClock,30000); loadAuctionStats(); loadRooms(); loadPlayers(); loadRoomFromQuery();
