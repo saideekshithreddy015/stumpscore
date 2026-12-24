@@ -12,6 +12,10 @@
 - SignalR real-time score updates for connected match-centre clients.
 - Sportmonks Cricket API integration for provider-backed worldwide live scores and fixtures (requires a valid provider token and matching subscription).
 - Docker deployment configuration for Render.
+- StumpScore Auction Arena: solo auctions against AI franchises and multiplayer auction rooms.
+- Live bidding with synchronized SignalR room updates, configurable purse, bid timers, squad limits and overseas-player caps.
+- AI franchise bidding with role-aware squad-building strategy, purse discipline and squad verdicts.
+- Auction player pool with search, role and country filters; team purse tables, bid history and downloadable JSON results.
 - Copyright notice (All Rights Reserved).
 
 ## Technology stack
@@ -53,6 +57,16 @@ Set `SPORTMONKS_API_TOKEN` in your environment to enable provider-backed worldwi
 | GET | `/api/global/live` | Retrieve provider live scores |
 | GET | `/api/global/fixtures?match_date=YYYY-MM-DD` | Retrieve provider fixtures |
 | SignalR | `/hubs/matches?matchId={id}` | Subscribe to score updates |
+| GET | `/api/auction/players` | Browse and filter the simulation player pool |
+| POST | `/api/auction/rooms` | Create a solo or multiplayer auction |
+| GET | `/api/auction/rooms/{code}` | Read auction room state |
+| POST | `/api/auction/rooms/{code}/join` | Join a multiplayer franchise |
+| POST | `/api/auction/rooms/{code}/bid` | Place a live bid |
+| POST | `/api/auction/rooms/{code}/ai-bid` | Request an AI franchise bid |
+| GET | `/api/auction/rooms/{code}/analysis` | Review squad ratings and tactical verdicts |
+| GET | `/api/auction/rooms/{code}/squads` | Inspect team squads and role balance |
+| GET | `/api/auction/rooms/{code}/export` | Download auction results as JSON |
+| SignalR | `/hubs/auction?room={code}` | Subscribe to live auction room updates |
 
 ## Deployment
 
@@ -60,9 +74,9 @@ The repository includes a root `Dockerfile` and `render.yaml` for the ASP.NET Co
 
 For persistent SQLite storage on Render, attach a persistent disk mounted at `/var/data`. Without a persistent disk, local database files may be lost when the service is redeployed or its instance is replaced.
 
-## Current MVP limitations
+## Auction Arena data note\n\nThe initial auction pool is a fictional simulation dataset with sample player names, roles, ratings and base prices. It is not an official IPL roster, verified player-statistics feed or real-world valuation source. Multiplayer room codes are for gameplay coordination; production launch still needs authenticated accounts, secure participant claims, abuse controls and persistent distributed coordination.\n\n## Current MVP limitations
 
-This is a portfolio MVP, not a production-ready scoring system. It currently models a single innings per match and simplified batter/strike handling. A production release needs full cricket-law edge-case tests, persistent delivery-by-delivery event records, multi-innings support, player and bowler figures, authentication and authorization, database migrations, and multi-instance SignalR backplane support.
+This is a portfolio MVP, not a production-ready scoring or auction system. Match scoring currently models a single innings per match and simplified batter/strike handling. Auction multiplayer uses application-level room coordination and needs authentication, hardened authorization and distributed coordination before public competitive use. A production release needs full cricket-law edge-case tests, persistent delivery-by-delivery event records, multi-innings support, player and bowler figures, authentication and authorization, database migrations, and multi-instance SignalR backplane support.
 
 Worldwide live-score availability depends on Sportmonks API access, subscription coverage and provider uptime. The application does not stream match video.
 
