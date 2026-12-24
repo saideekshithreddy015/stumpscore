@@ -1,0 +1,116 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
+
+public sealed class AuctionAuthorizationIntegrationTests
+{
+    [Fact]
+    public async Task RoomTokens_EnforceMembershipHostRoleAndParticipantIdentity()
+    {
+        using var factory = new StumpScoreTestFactory();
+        using var client = factory.CreateClient();
+
+        var createResponse = await client.PostAsJsonAsync("/api/auction/rooms", new
+        {
+            name = "Security test room",
+            host = "Host Manager",
+            mode = "multiplayer",
+            teamCount = 4,
+            purse = 12000,
+            squadLimit = 25,
+            overseasLimit = 8,
+            bidTimerSeconds = 20,
+            format = "mega",
+            isPublic = false,
+            autoFillBots = true
+        });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        using var created = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        var state = created.RootElement.GetProperty("state");
+        var code = state.GetProperty("code").GetString()!;
+        var hostToken = created.RootElement.GetProperty("participant_token").GetString()!;
+        var teamId = state.GetProperty("teams")[1].GetProperty("id").GetString()!;
+
+        using (var unauthenticated = new HttpRequestMessage(HttpMethod.Post, $"/api/auction/rooms/{code}/start?host=Host%20Manager"))
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(unauthenticated)).StatusCode);
+
+        var joinResponse = await client.PostAsJsonAsync($"/api/auction/rooms/{code}/join", new
+        {
+            participant = "Second Manager",
+            teamId
+        });
+        Assert.Equal(HttpStatusCode.OK, joinResponse.StatusCode);
+        using var joined = JsonDocument.Parse(await joinResponse.Content.ReadAsStringAsync());
+        var managerToken = joined.RootElement.GetProperty("participant_token").GetString()!;
+        var managerStart = new HttpRequestMessage(HttpMethod.Post, $"/api/auction/rooms/{code}/start?host=Second%20Manager");
+        managerStart.Headers.Add("X-Auction-Participant-Token", managerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(managerStart)).StatusCode);
+
+        var hostStart = new HttpRequestMessage(HttpMethod.Post, $"/api/auction/rooms/{code}/start?host=Host%20Manager");
+        hostStart.Headers.Add("X-Auction-Participant-Token", hostToken);
+        var startResponse = await client.SendAsync(hostStart);
+        Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
+        using var started = JsonDocument.Parse(await startResponse.Content.ReadAsStringAsync());
+        var basePrice = started.RootElement.GetProperty("players")[0].GetProperty("base_price").GetDecimal();
+
+        var spoofedBid = new HttpRequestMessage(HttpMethod.Post, $"/api/auction/rooms/{code}/bid")
+        {
+            Content = JsonContent.Create(new { participant = "Host Manager", amount = basePrice })
+        };
+        spoofedBid.Headers.Add("X-Auction-Participant-Token", managerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(spoofedBid)).StatusCode);
+
+        var validBid = new HttpRequestMessage(HttpMethod.Post, $"/api/auction/rooms/{code}/bid")
+        {
+            Content = JsonContent.Create(new { participant = "Second Manager", amount = basePrice })
+        };
+        validBid.Headers.Add("X-Auction-Participant-Token", managerToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(validBid)).StatusCode);
+    }
+}
+
+public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
+{
+    private readonly SqliteConnection auctionConnection = new("Data Source=:memory:");
+    private readonly SqliteConnection scoreConnection = new("Data Source=:memory:");
+
+    public StumpScoreTestFactory()
+    {
+        auctionConnection.Open();
+        scoreConnection.Open();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<DbContextOptions<AuctionDb>>();
+            services.RemoveAll<AuctionDb>();
+            services.AddDbContext<AuctionDb>(options => options.UseSqlite(auctionConnection));
+
+            services.RemoveAll<DbContextOptions<StumpScoreDb>>();
+            services.RemoveAll<StumpScoreDb>();
+            services.AddDbContext<StumpScoreDb>(options => options.UseSqlite(scoreConnection));
+
+            services.RemoveAll<Microsoft.Extensions.Hosting.IHostedService>();
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            auctionConnection.Dispose();
+            scoreConnection.Dispose();
+        }
+    }
+}
