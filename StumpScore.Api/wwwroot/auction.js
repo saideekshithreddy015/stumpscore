@@ -223,13 +223,13 @@ $("#create-room").addEventListener("submit", async event => {
   const payload = {
     name:String(form.get("name") || "").trim(), host,
     mode:String(form.get("mode") || "multiplayer"),
-    teamCount:Number(form.get("team_count") || 10),
+    team_count:Number(form.get("team_count") || 10),
     format:String(form.get("format") || "mega"),
     purse:Number(form.get("purse") || 12000),
-    squadLimit:Number(form.get("squad_limit") || 25),
-    overseasLimit:Number(form.get("overseas_limit") || 8),
-    bidTimerSeconds:Number(form.get("bid_timer_seconds") || 20),
-    isPublic:String(form.get("is_public")) === "true"
+    squad_limit:Number(form.get("squad_limit") || 25),
+    overseas_limit:Number(form.get("overseas_limit") || 8),
+    bid_timer_seconds:Number(form.get("bid_timer_seconds") || 20),
+    is_public:String(form.get("is_public")) === "true"
   };
   const message=$("#create-message");
   try {
@@ -250,7 +250,7 @@ $("#join-room").addEventListener("submit", async event => {
   const teamId=String(form.get("team_id") || "");
   try {
     $("#join-message").textContent="Joining auction room…";
-    const joined=await api("/api/auction/rooms/"+code+"/join","POST",{participant,teamId});
+    const joined=await api("/api/auction/rooms/"+code+"/join","POST",{participant,team_id:teamId});
     manager=participant;
     participantToken=joined.participant_token;
     sessionStorage.setItem("stumpscore:auction:"+joined.state.code,JSON.stringify({token:participantToken,manager}));
@@ -304,7 +304,7 @@ $("#propose-trade").addEventListener("click", async () => {
   const request=[...$("#trade-request").selectedOptions].map(option=>option.value);
   try {
     renderRoom(await api("/api/auction/rooms/"+roomCode+"/trades","POST",{
-      participant:manager,targetTeamId:$("#trade-target").value,offerPlayerIds:offer,requestPlayerIds:request
+      participant:manager,target_team_id:$("#trade-target").value,offer_player_ids:offer,request_player_ids:request
     }));
   } catch(error) { alert(error.message); }
 });
