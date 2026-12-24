@@ -166,3 +166,17 @@ test("historical IPL Right-to-Match is team-bound, token-protected and time-limi
   assert.match(js, /exercise-rtm/);
   assert.match(js, /state\.rtm_window_open/);
 });
+
+
+test("pre-2018 IPL archive shows sourced franchise spend and links to complete sale pages", () => {
+  const rules = readFileSync(new URL("../StumpScore.Api/IplAuctionHistory.cs", import.meta.url), "utf8");
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  assert.match(rules, /HistoricalArchiveUrl/);
+  assert.match(rules, /TeamSpending/);
+  assert.match(rules, /new\("Deccan Chargers",11,5880,"Andrew Symonds",1350\)/);
+  assert.match(rules, /fineleg\.app\/almanack\/auctions\/2017/);
+  assert.match(module, /Rules-only historical simulation/);
+  assert.match(module, /verified historical auction dataset for this season is unavailable/);
+  assert.match(js, /team_spending/);
+  assert.match(js, /historical_archive_url/);
+});
