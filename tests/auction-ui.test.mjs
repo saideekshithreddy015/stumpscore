@@ -216,6 +216,16 @@ test("historical auction rooms never substitute modern catalogue or sold-only ro
   assert.match(module, /AuctionPoolReady = false/);
 });
 
+test("live and completed auction screens show separate sold and unsold ledgers", () => {
+  for (const id of ["sold-ledger","unsold-ledger","sold-count","unsold-count","final-sold-ledger","final-unsold-ledger"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(js, /function renderSettlementLedgers/);
+  assert.match(js, /state\.sold_player_ids/);
+  assert.match(js, /state\.unsold_player_ids/);
+  assert.match(js, /event\?\.summary/);
+  assert.match(js, /renderSettlementLedgers\(next\.status === "completed"\)/);
+});
 test("auction stage has a broadcast presentation and clearly labels simulated bidding", () => {
   assert.match(html, /class="stage-broadcast"/);
   assert.match(html, /id="stage-lot-type"/);
