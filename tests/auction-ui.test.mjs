@@ -250,3 +250,16 @@ test("auction export exposes per-player sold and unsold settlement results", () 
   assert.match(auctionApi, /final_price\s*=\s*settlement/);
   assert.match(auctionApi, /unsold_players\s*=\s*state\.UnsoldPlayerIds\.Select/);
 });
+
+
+test("host can fast-forward the remaining auction and exports keep bids linked to players", () => {
+  const advanced = readFileSync(new URL("../StumpScore.Api/AuctionAdvancedModule.cs", import.meta.url), "utf8");
+  assert.match(html, /id="simulate-remaining"/);
+  assert.match(js, /simulate-remaining/);
+  assert.match(js, /\/simulate\?host=/);
+  assert.match(advanced, /MapPost\("\/api\/auction\/rooms\/\{code\}\/simulate"/);
+  assert.match(advanced, /SettleAndMove\(state, now\)/);
+  assert.match(auctionApi, /PlayerId \{ get; init; \}/);
+  assert.match(auctionApi, /bid\.PlayerId/);
+  assert.match(auctionApi, /player = bid\.PlayerId/);
+});
