@@ -139,6 +139,9 @@ public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
             services.RemoveAll<StumpScoreDb>();
             services.AddDbContext<StumpScoreDb>(options => options.UseSqlite(scoreConnection));
 
+            services.RemoveAll<IHttpClientFactory>();
+            services.AddSingleton<IHttpClientFactory, TestSportmonksHttpClientFactory>();
+
             services.RemoveAll<Microsoft.Extensions.Hosting.IHostedService>();
         });
     }
@@ -151,5 +154,47 @@ public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
             auctionConnection.Dispose();
             scoreConnection.Dispose();
         }
+    }
+}
+
+
+public sealed class TestSportmonksHttpClientFactory : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name) => new(new TestSportmonksHandler());
+}
+
+public sealed class TestSportmonksHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var path = request.RequestUri?.AbsolutePath ?? "";
+        string json;
+        if (path.EndsWith("/players", StringComparison.OrdinalIgnoreCase))
+        {
+            var players = Enumerable.Range(1, 30).Select(index => new
+            {
+                id = index,
+                country_id = index % 2 == 0 ? 2 : 1,
+                fullname = $"Test Player {index}",
+                battingstyle = index % 2 == 0 ? "left-hand-bat" : "right-hand-bat",
+                bowlingstyle = index % 3 == 0 ? "legbreak" : "right-arm-fast",
+                position = new { name = index % 5 == 0 ? "Wicketkeeper" : index % 4 == 0 ? "Allrounder" : index % 3 == 0 ? "Bowler" : "Batsman" },
+                image_path = (string?)null
+            });
+            json = JsonSerializer.Serialize(new { data = players });
+        }
+        else if (path.EndsWith("/countries", StringComparison.OrdinalIgnoreCase))
+        {
+            json = JsonSerializer.Serialize(new { data = new[] { new { id = 1, name = "India" }, new { id = 2, name = "Australia" } } });
+        }
+        else
+        {
+            json = "{\"data\":[]}";
+        }
+
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+        });
     }
 }
