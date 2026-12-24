@@ -46,8 +46,9 @@ public sealed class AuctionAuthorizationIntegrationTests
             participant = "Second Manager",
             teamId
         });
-        Assert.Equal(HttpStatusCode.OK, joinResponse.StatusCode);
-        using var joined = JsonDocument.Parse(await joinResponse.Content.ReadAsStringAsync());
+        var joinText = await joinResponse.Content.ReadAsStringAsync();
+        Assert.True(joinResponse.StatusCode == HttpStatusCode.OK, $"Join failed ({(int)joinResponse.StatusCode}): {joinText}");
+        using var joined = JsonDocument.Parse(joinText);
         var managerToken = joined.RootElement.GetProperty("participant_token").GetString()!;
         var managerStart = new HttpRequestMessage(HttpMethod.Post, $"/api/auction/rooms/{code}/start?host=Second%20Manager");
         managerStart.Headers.Add("X-Auction-Participant-Token", managerToken);
