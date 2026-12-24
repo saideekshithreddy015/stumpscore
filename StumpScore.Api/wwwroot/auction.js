@@ -60,7 +60,11 @@ function playerPortrait(player, className = "player-avatar") { const image = typ
 function renderLive() {
   const player = state.players[state.current_player_index];
   if (!player) return;
-  $("#player-number").textContent = "PLAYER " + String(state.current_player_index + 1).padStart(2, "0") + " / " + (state.auction_lot_count || state.players.length);
+  $("#player-number").textContent = "LOT " + String(state.current_player_index + 1).padStart(2, "0") + " / " + (state.auction_lot_count || state.players.length);
+  const stageSeason = $("#stage-season");
+  const stageType = $("#stage-lot-type");
+  if (stageSeason) stageSeason.textContent = state.ipl_season ? "IPL " + state.ipl_season + " · " + (state.ipl_auction_type || "AUCTION").toUpperCase() : "CUSTOM STUMPSCORE AUCTION";
+  if (stageType) stageType.textContent = state.ipl_season ? "HISTORICAL PLAYER LOT · SIMULATED BIDDING" : "PLAYER LOT · SIMULATED BIDDING";
   $("#player-card").innerHTML = '<div class="eyebrow">REAL PLAYER PROFILE · '+esc(player.country.toUpperCase())+'</div>'+playerPortrait(player)+'<h2>'+esc(player.name)+'</h2><p>'+esc(player.role)+' · '+esc(player.batting_style)+' batter · '+esc(player.bowling_style)+' bowling</p><div class="player-tags"><span>GAME BASE '+money(player.base_price)+'</span><span>GAME SCOUT SCORE '+player.rating+'/100</span><span>'+esc(player.country)+'</span><span>'+(player.country === "India" ? "DOMESTIC" : "OVERSEAS")+'</span></div>';
   $("#bid-label").childNodes[0].textContent = activeCurrency === "USD" ? "Your bid (USD million)" : "Your bid (₹ crore)";
   $("#current-bid").innerHTML = money(state.current_bid).replace(" Cr", " <small>Cr</small>").replace("m", " <small>m</small>");
