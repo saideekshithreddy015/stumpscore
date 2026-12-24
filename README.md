@@ -76,10 +76,13 @@ Both accept Neon PostgreSQL connection URLs. Production startup intentionally re
 | GET | `/api/global/status` | Check cricket provider configuration |
 | GET | `/api/global/live` | Retrieve provider live scores |
 | GET | `/api/global/fixtures?match_date=YYYY-MM-DD` | Retrieve provider fixtures |
-| GET | `/api/auction/players` | Browse the simulation player pool |
+| GET | `/api/auction/players` | Browse the real worldwide player catalogue |
+| GET | `/api/auction/ipl/seasons` | Get historical IPL season rules and purse presets |
+| GET | `/api/auction/ipl/history/{season}` | Get historical sold-player bids, contracts and season data |
 | POST | `/api/auction/rooms` | Create an auction room and issue a host token |
 | POST | `/api/auction/rooms/{code}/join` | Join a multiplayer room and issue a participant token |
 | POST | `/api/auction/rooms/{code}/bid` | Place a live bid (requires participant token) |
+| POST | `/api/auction/rooms/{code}/rtm` | Exercise an eligible Right-to-Match card (requires participant token) |
 | GET | `/api/auction/rooms/{code}/analysis` | Review squad ratings and tactical verdicts |
 | GET | `/api/auction/rooms/{code}/export` | Download auction results as JSON |
 | SignalR | `/hubs/matches?matchId={id}` | Subscribe to read-only score updates |
