@@ -1,4 +1,5 @@
 using System.Net;
+using Npgsql;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.SignalR;
@@ -14,12 +15,19 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower;
     options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
-builder.Services.AddDbContext<AuctionDb>(options => options.UseSqlite(Environment.GetEnvironmentVariable("AUCTION_DB_PATH") ?? "/var/data/stumpscore-auction.db"));
+builder.Services.AddDbContext<AuctionDb>(options =>
+{
+    var connection = Environment.GetEnvironmentVariable("AUCTION_DATABASE_URL");
+    if (IsPostgresConnection(connection)) options.UseNpgsql(ToNpgsqlConnectionString(connection!));
+    else options.UseSqlite(Environment.GetEnvironmentVariable("AUCTION_DB_PATH") ?? "/var/data/stumpscore-auction.db");
+});
 builder.Services.AddDbContext<StumpScoreDb>(options =>
 {
     var connection = Environment.GetEnvironmentVariable("DATABASE_URL");
     var sqlitePath = Environment.GetEnvironmentVariable("STUMPSCORE_DB_PATH") ?? "/var/data/stumpscore.db";
-    if (!string.IsNullOrWhiteSpace(connection) && connection.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase))
+    if (IsPostgresConnection(connection))
+        options.UseNpgsql(ToNpgsqlConnectionString(connection!));
+    else if (!string.IsNullOrWhiteSpace(connection) && connection.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase))
         options.UseSqlite(connection);
     else
         options.UseSqlite($"Data Source={sqlitePath}");
@@ -58,6 +66,31 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+static bool IsPostgresConnection(string? connection) =>
+    !string.IsNullOrWhiteSpace(connection)
+    && (connection.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+        || connection.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+        || connection.StartsWith("Host=", StringComparison.OrdinalIgnoreCase));
+
+static string ToNpgsqlConnectionString(string connection)
+{
+    if (connection.StartsWith("Host=", StringComparison.OrdinalIgnoreCase)) return connection;
+    var uri = new Uri(connection);
+    var credentials = uri.UserInfo.Split(':', 2);
+    var builder = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.IsDefaultPort ? 5432 : uri.Port,
+        Username = Uri.UnescapeDataString(credentials[0]),
+        Password = credentials.Length > 1 ? Uri.UnescapeDataString(credentials[1]) : "",
+        Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
+        SslMode = SslMode.Require,
+        Timeout = 15,
+        CommandTimeout = 30
+    };
+    return builder.ConnectionString;
+}
 
 static string GetRateLimitPartition(HttpContext context)
 {
@@ -168,14 +201,15 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<StumpScoreDb>();
     db.Database.EnsureCreated();
-    db.Database.ExecuteSqlRaw("""
-        CREATE TABLE IF NOT EXISTS MatchAccessTokens (
-            MatchId TEXT NOT NULL PRIMARY KEY,
-            TokenHash TEXT NOT NULL,
-            CreatedAt TEXT NOT NULL,
-            RevokedAt TEXT NULL
-        );
-        """);
+    if (db.Database.IsSqlite())
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS MatchAccessTokens (
+                MatchId TEXT NOT NULL PRIMARY KEY,
+                TokenHash TEXT NOT NULL,
+                CreatedAt TEXT NOT NULL,
+                RevokedAt TEXT NULL
+            );
+            """);
 }
 app.UseDefaultFiles();
 app.UseStaticFiles();
