@@ -206,3 +206,15 @@ test("2008-2017 historical sale ledgers load player-level sold records from the 
   assert.match(attribution, /player-by-player published sale ledger/);
   assert.match(attribution, /does not provide a timestamped full bid transcript/);
 });
+
+test("historical auction rooms never substitute modern catalogue or sold-only rows for a complete season pool", () => {
+  const seed = readFileSync(new URL("../StumpScore.Api/IplAuctionSeedBuilder.cs", import.meta.url), "utf8");
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  assert.match(seed, /auction_pools/);
+  assert.match(seed, /completeness.*complete/);
+  assert.match(seed, /verified/);
+  assert.match(seed, /lots\.Any\(lot => retainedPlayers\.Any/);
+  assert.match(module, /complete, season-specific auction entrant pool and pre-auction franchise roster/);
+  assert.doesNotMatch(module, /Rules-only historical simulation/);
+  assert.match(module, /auction_pool_ready = false/);
+});
