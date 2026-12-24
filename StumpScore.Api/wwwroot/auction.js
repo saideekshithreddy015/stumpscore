@@ -100,6 +100,8 @@ function renderLive() {
   $("#bid-tape").innerHTML = state.bid_history.slice(-12).reverse().map(bid => '<div class="bid-entry"><span>'+esc(bid.team_name)+'<small>'+esc(bid.participant)+'</small></span><b>'+money(bid.amount)+'</b></div>').join("") || '<p class="hint">No bids yet. Open the bidding.</p>';
   $("#last-result").textContent = state.last_result || "";
   const mine = myTeam();
+  $("#simulate-remaining").classList.toggle("hidden", !isHost());
+  $("#simulate-remaining").disabled = !isHost() || state.is_paused;
   $("#place-bid").disabled = !mine || state.is_paused || state.rtm_window_open || state.highest_bid_team_id === mine?.id || mine?.squad.length >= state.squad_limit;
   const canRtm = !!(state.rtm_window_open && mine && player.rtm_team_id === mine.id && (mine.rtm_remaining||0) > 0);
   $("#exercise-rtm").classList.toggle("hidden",!canRtm);
@@ -459,6 +461,14 @@ $("#place-bid").addEventListener("click", async () => {
     $("#bid-amount").value="";
     setMessage("Bid placed.");
   } catch(error) { setMessage(error.message); }
+});
+$("#simulate-remaining").addEventListener("click", async () => {
+  if (!roomCode || !manager || !confirm("Fast-forward every remaining lot? All franchises, including yours, will be managed by the simulator for the remaining players.")) return;
+  const button = $("#simulate-remaining");
+  button.disabled = true; button.textContent = "Simulating…";
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/simulate?host="+encodeURIComponent(manager),"POST")); setMessage("Remaining auction simulated. Review the final sold, unsold and squad reports."); }
+  catch(error) { setMessage(error.message); }
+  finally { button.disabled = false; button.textContent = "Simulate remaining auction ↠"; }
 });
 $("#advance").addEventListener("click", async () => {
   try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/advance?host="+encodeURIComponent(manager),"POST")); }
