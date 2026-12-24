@@ -133,7 +133,7 @@ public static partial class AuctionModule
                 {
                     var now = DateTimeOffset.UtcNow;
                     var player = state.Players[state.CurrentPlayerIndex];
-                    state = state with { CurrentBid = 0, HighestBidTeamId = null, RtmWindowOpen = false, RtmDeadline = null };
+                    state = state with { RtmWindowOpen = false, RtmDeadline = null };
                     for (var round = 0; round < 6; round++)
                     {
                         var nextBid = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid, state.Currency);
