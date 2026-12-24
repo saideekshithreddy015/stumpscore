@@ -276,3 +276,11 @@ test("auction host can select a valid franchise before creating a room", () => {
   assert.match(auctionApi, /selectedTeamIndex/);
   assert.match(auctionApi, /request\.Franchise/);
 });
+
+
+test("AI franchises have distinct auction strategies and role-aware bidding", () => {
+  assert.match(auctionApi, /AiStyle \{ get; init; \}/);
+  assert.match(auctionApi, /aggressive.*value.*batting_first.*bowling_first.*all_rounder.*overseas_scout/);
+  assert.match(auctionApi, /var styleNeed = t\.AiStyle switch/);
+  assert.match(js, /team\.ai_style/);
+});
