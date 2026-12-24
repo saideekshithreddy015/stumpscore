@@ -171,7 +171,7 @@ public static class AuctionModule
                 if (IsOverseas(player) && team.OverseasCount >= state.OverseasLimit) throw new AuctionRuleException("Your overseas-player quota is full.");
                 state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
                 state = state with { CurrentBid = request.Amount, HighestBidTeamId = team.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = null };
-                Current.Value = state;
+                Working[code.ToUpperInvariant()] = state;
             });
         });
         app.MapPost("/api/auction/rooms/{code}/advance", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
@@ -202,7 +202,7 @@ public static class AuctionModule
                     state = state with { Status = "completed", CurrentPlayerIndex = state.CurrentPlayerIndex, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
                 }
                 else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds) };
-                Current.Value = state;
+                Working[code.ToUpperInvariant()] = state;
             });
         });
         app.MapPost("/api/auction/rooms/{code}/ai-bid", async (string code, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
@@ -217,7 +217,7 @@ public static class AuctionModule
                 var amount = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
                 state.BidHistory.Add(new AuctionBid(ai.Id, ai.Name, "AI Franchise", amount, DateTimeOffset.UtcNow));
                 state = state with { CurrentBid = amount, HighestBidTeamId = ai.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = $"{ai.Name} bids {amount:0.##} lakhs." };
-                Current.Value = state;
+                Working[code.ToUpperInvariant()] = state;
             });
         });
         app.MapGet("/api/auction/rooms/{code}/analysis", async (string code, AuctionDb db, CancellationToken ct) =>
@@ -241,7 +241,7 @@ public static class AuctionModule
             var room = await db.Rooms.FindAsync([key], ct);
             if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
             var state = Read(room);
-            Current.Value = state;
+            Working[code.ToUpperInvariant()] = state;
             try { action(state); state = Working[key]; }
             catch (AuctionRuleException ex) { return Results.Conflict(new { detail = ex.Message }); }
             room.StateJson = JsonSerializer.Serialize(state, Json);
