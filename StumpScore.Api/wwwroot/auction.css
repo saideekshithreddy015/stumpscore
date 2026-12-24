@@ -41,3 +41,5 @@ button:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.4)}
 @media(max-width:520px){.auction-stats{grid-template-columns:repeat(2,1fr)}}
 
 .pool-avatar{width:58px;height:58px;object-fit:cover;border-radius:10px;display:block;margin-bottom:10px;background:#e8eee8}.player-avatar img,.player-avatar{width:82px;height:82px;object-fit:cover;border-radius:16px;display:block;margin:18px 0 12px;background:linear-gradient(145deg,#244c38,#10271e);border:1px solid rgba(220,190,120,.35);color:#e5c681;font:800 26px Manrope,Arial}.pool-card .rating{float:right}
+
+.load-more{display:block;margin:18px auto 0;min-width:180px}.load-more:disabled{opacity:.55}
