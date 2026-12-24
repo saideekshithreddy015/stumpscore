@@ -46,10 +46,10 @@ public static class IplAuctionArchiveModule
 
     private static IReadOnlyList<IplHistoricalSale> ParseSales(string html, int season, string sourceUrl)
     {
-        foreach (Match table in Regex.Matches(html, @"<table\\b[^>]*>(.*?)</table>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+        foreach (Match table in Regex.Matches(html, @"<table\b[^>]*>(.*?)</table>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
         {
             var body = table.Groups[1].Value;
-            var headerMatch = Regex.Match(body, @"<tr\\b[^>]*>(.*?)</tr>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            var headerMatch = Regex.Match(body, @"<tr\b[^>]*>(.*?)</tr>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             var header = CellTexts(headerMatch.Groups[1].Value);
             if (header.Count < 4 || !header.Any(x => x.Equals("Player", StringComparison.OrdinalIgnoreCase))
                 || !header.Any(x => x.Contains("Bought by", StringComparison.OrdinalIgnoreCase))
@@ -62,7 +62,7 @@ public static class IplAuctionArchiveModule
             var baseIndex = header.FindIndex(x => x.Equals("Base", StringComparison.OrdinalIgnoreCase));
             var priceIndex = header.FindIndex(x => x.Equals("Price", StringComparison.OrdinalIgnoreCase));
             var output = new List<IplHistoricalSale>();
-            foreach (Match row in Regex.Matches(body, @"<tr\\b[^>]*>(.*?)</tr>", RegexOptions.IgnoreCase | RegexOptions.Singleline).Skip(1))
+            foreach (Match row in Regex.Matches(body, @"<tr\b[^>]*>(.*?)</tr>", RegexOptions.IgnoreCase | RegexOptions.Singleline).Skip(1))
             {
                 var cells = CellTexts(row.Groups[1].Value);
                 if (cells.Count <= Math.Max(Math.Max(playerIndex, teamIndex), Math.Max(baseIndex, priceIndex))) continue;
@@ -82,17 +82,17 @@ public static class IplAuctionArchiveModule
 
     private static List<string> CellTexts(string row)
     {
-        return Regex.Matches(row, @"<t[dh]\\b[^>]*>(.*?)</t[dh]>", RegexOptions.IgnoreCase | RegexOptions.Singleline)
+        return Regex.Matches(row, @"<t[dh]\b[^>]*>(.*?)</t[dh]>", RegexOptions.IgnoreCase | RegexOptions.Singleline)
             .Select(match => Regex.Replace(match.Groups[1].Value, "<[^>]+>", " "))
             .Select(WebUtility.HtmlDecode)
-            .Select(value => Regex.Replace(value, @"\\s+", " ").Trim())
+            .Select(value => Regex.Replace(value, @"\s+", " ").Trim())
             .ToList();
     }
 
     private static decimal? ParseMoney(string value, int season)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Trim() is "—" or "-") return null;
-        var match = Regex.Match(value.Replace(",", ""), @"(?<number>\\d+(?:\\.\\d+)?)\\s*(?<unit>million|m|thousand|k|cr|crore|lakh)?", RegexOptions.IgnoreCase);
+        var match = Regex.Match(value.Replace(",", ""), @"(?<number>\d+(?:\.\d+)?)\s*(?<unit>million|m|thousand|k|cr|crore|lakh)?", RegexOptions.IgnoreCase);
         if (!match.Success || !decimal.TryParse(match.Groups["number"].Value, System.Globalization.NumberStyles.Number,
             System.Globalization.CultureInfo.InvariantCulture, out var number)) return null;
         var unit = match.Groups["unit"].Value.ToLowerInvariant();
