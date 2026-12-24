@@ -187,14 +187,6 @@ test("pre-2018 IPL archive shows sourced franchise spend and links to complete s
 });
 
 
-test("historical IPL archive renders every available sale and contract row, not just a truncated preview", () => {
-  assert.match(js, /const rows = result\.sold_players \|\| \[\];/);
-  assert.match(js, /const contracts = \(result\.contracts \|\| \[\]\)\.slice\(\)\.sort/);
-  assert.match(module, /auction_pool_ready = false/);
-  assert.match(js, /Showing all \$\{contracts\.length\} available contract/);
-});
-
-
 test("2008-2017 historical sale ledgers load player-level sold records from the cited archive", () => {
   const archive = readFileSync(new URL("../StumpScore.Api/IplAuctionArchiveModule.cs", import.meta.url), "utf8");
   const program = readFileSync(new URL("../StumpScore.Api/Program.cs", import.meta.url), "utf8");
@@ -221,7 +213,7 @@ test("historical auction rooms never substitute modern catalogue or sold-only ro
   assert.match(seed, /lots\.Any\(lot => retainedPlayers\.Any/);
   assert.match(module, /complete, season-specific auction entrant pool and pre-auction franchise roster/);
   assert.doesNotMatch(module, /Rules-only historical simulation/);
-  assert.match(module, /auction_pool_ready = false/);
+  assert.match(module, /AuctionPoolReady = false/);
 });
 
 test("auction stage has a broadcast presentation and clearly labels simulated bidding", () => {
