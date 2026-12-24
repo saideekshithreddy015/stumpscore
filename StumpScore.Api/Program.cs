@@ -223,10 +223,11 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseSwagger();
 app.UseSwaggerUI();
-app.MapGet("/api/health", async (StumpScoreDb matchesDb, AuctionDb auctionDb, CancellationToken ct) =>
+app.MapGet("/api/health", async (StumpScoreDb matchesDb, AuctionDb auctionDb, ILogger<Program> logger, CancellationToken ct) =>
 {
     var matchesDatabase = await matchesDb.Database.CanConnectAsync(ct);
     var auctionDatabase = await auctionDb.Database.CanConnectAsync(ct);
+    logger.LogInformation("Health database connectivity: matches={MatchesDatabase}; auction={AuctionDatabase}.", matchesDatabase, auctionDatabase);
     var healthy = matchesDatabase && auctionDatabase;
     return Results.Json(new
     {
