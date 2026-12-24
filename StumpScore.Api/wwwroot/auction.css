@@ -99,3 +99,81 @@ button:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.4)}
 .unsold-price { color:#e6b65e; }
 .final-settlement { margin:16px 0 24px; }
 @media(max-width:760px){.settlement-grid{grid-template-columns:1fr}.settlement-row{flex-direction:column}.settlement-row strong{max-width:100%;text-align:left}}
+
+
+/* StumpScore Auction Arena — CrickAuction-inspired monochrome rebuild.
+   Original StumpScore styles; preserves the existing API-backed markup. */
+:root{--bg:#000;--ink:#f8fafc;--muted:#9299a6;--line:rgba(255,255,255,.10);--green:#fff;--green2:rgba(255,255,255,.07);--gold:#fff;--dark:#0c0d10;--white:#0c0d10}
+html{background:#000;scroll-behavior:smooth}
+body{background:#000;color:#f8fafc;font-family:"DM Sans",Inter,system-ui,sans-serif}
+.bar{background:rgba(0,0,0,.94);border-bottom:1px solid rgba(255,255,255,.09);backdrop-filter:blur(16px);color:#fff}
+.brand{color:#fff}.brand span:last-child{color:#aeb6c4}.mark{background:#fff;color:#050505;border-radius:10px}
+.bar-right{color:#d7dce4}.bar-right a{color:#8c95a4}.live-dot{background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.09)}
+.wrap{max-width:1380px}
+.hero{padding:48px 0 34px}.eyebrow,.kicker{color:#aab2bf;letter-spacing:1.6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.hero h1{color:#fff;letter-spacing:-1.8px}.hero h1 em{color:#aeb7c5}.hero p{color:#9ba3b1}.hero-ball{background:#0c0d10;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.panel{background:#0c0d10;border:1px solid rgba(255,255,255,.10);border-radius:20px;box-shadow:0 24px 60px -15px rgba(0,0,0,.85);color:#f8fafc}
+.panel h2,.panel h3,.room-head h2{color:#fff}
+.panel label{color:#c2c8d2}
+.panel input,.panel select,.panel textarea,.filters input,.filters select{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;color:#fff;min-height:44px;outline:none}
+.panel input::placeholder,.filters input::placeholder{color:#707987}
+.panel input:focus,.panel select:focus,.panel textarea:focus,.filters input:focus,.filters select:focus{border-color:rgba(255,255,255,.35);box-shadow:none}
+.panel select option,.filters select option{background:#101116;color:#fff}
+.hint,.panel p,.room-head p,.pool-head p{color:#929aa8}
+.primary,.secondary,.dark,.copy,.room-item button,.trade-item button{min-height:44px;border-radius:12px;font-weight:800;transition:transform .18s ease,background-color .18s ease,border-color .18s ease,opacity .18s ease}
+.primary{background:#fff;color:#050505;border:1px solid #fff;box-shadow:0 10px 30px rgba(255,255,255,.08)}
+.primary:hover{background:#e7eaf0;filter:none}
+.secondary,.copy,.room-item button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#f4f6f9}
+.secondary:hover,.copy:hover,.room-item button:hover{background:rgba(255,255,255,.10);color:#fff}
+.dark{background:#16181e;border:1px solid rgba(255,255,255,.14);color:#fff}
+button:not(:disabled),a,[role="button"],select{cursor:pointer}
+button:not(:disabled):hover{filter:brightness(1.08)}
+button:not(:disabled):active{transform:scale(.985)}
+button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.create form,.join form{gap:14px}
+.room-list{border-color:rgba(255,255,255,.10);color:#a5adba}
+.room-item{border-color:rgba(255,255,255,.08);color:#f4f6f9}
+.room-head strong{color:#fff}
+.lobby{background:#0c0d10}.team-chip{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.10);border-radius:12px;color:#fff;transition:transform .2s ease,background-color .2s ease,border-color .2s ease}
+.team-chip:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.2);transform:translateY(-2px)}
+.team-chip small{color:#929aa8}
+.stat,.auction-stats>div{background:#0c0d10;border:1px solid rgba(255,255,255,.10);border-radius:13px;color:#fff}
+.stat small,.auction-stats small{color:#929aa8}.stat b,.auction-stats b{color:#fff}
+.player-stage{background:radial-gradient(ellipse at 80% 10%,rgba(255,255,255,.055),transparent 45%),#090a0d;border:1px solid rgba(255,255,255,.12);border-radius:20px}
+.player-stage:after{pointer-events:none}
+.player-card h2{color:#fff}.player-card p{color:#aab2bf}
+.player-tags span{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e1e5eb}
+.player-tags span:first-child{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);color:#fff}
+.bid-board{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.14);border-radius:14px}
+.bid-board .kicker,.bid-board p,.timer-wrap small{color:#aeb6c4}
+.bid-amount{color:#fff;text-shadow:none}.bid-amount small{color:#aeb6c4}
+.timer{border-color:#fff;color:#fff;box-shadow:none}
+.bid-controls label{color:#e1e5eb}
+.bid-controls input{background:#111319;color:#fff}
+.bid-controls .primary{background:#fff;color:#050505}
+.bid-controls .dark{background:#16181e;color:#fff;border:1px solid rgba(255,255,255,.15)}
+.result{color:#fff}
+.side-head h3{color:#fff}.tiny{color:#c0c7d2}
+.purse-row{border-color:rgba(255,255,255,.08);color:#f4f6f9}.purse-row small{color:#929aa8}
+.purse-bar{background:rgba(255,255,255,.08)}.purse-bar i{background:#d7dce4}
+.bid-entry{border-color:rgba(255,255,255,.08);color:#f4f6f9}.bid-entry small{color:#929aa8}
+.pool-card,.analysis-card,.history-stat{background:#0e1015;border:1px solid rgba(255,255,255,.09);border-radius:14px;color:#fff;transition:transform .2s ease,border-color .2s ease,background-color .2s ease}
+.pool-card:hover{background:#13151b;border-color:rgba(255,255,255,.2);transform:translateY(-2px)}
+.pool-card b,.analysis-card b{color:#fff}.pool-card small,.analysis-card p,.history-stat small{color:#929aa8}
+.rating,.price,.analysis-card strong{color:#fff}
+.settlement-row{background:rgba(255,255,255,.025);border-color:rgba(255,255,255,.09);color:#fff}
+.sold-price{color:#d5f4df}.unsold-price{color:#f0d7a2}
+.ipl-season-summary{background:#111319;border-color:rgba(255,255,255,.1);color:#c4cbd5}
+.history-stat{background:#0e1015}.history-stat b{color:#fff}
+.history-table-scroll{border-color:rgba(255,255,255,.1)}.history-table-scroll th{background:#14161c;color:#aeb6c4}.history-table-scroll td{border-color:rgba(255,255,255,.08);color:#e8ebf0}
+footer{border-color:rgba(255,255,255,.1);color:#d6dbe3}footer span{color:#818a98}
+#season-rule-banner{color:#929aa8}
+#pool-source{color:#aeb6c4}
+.trade-item{border-color:rgba(255,255,255,.1);background:#101218;color:#fff}
+.trade-item button{background:#171a21;border-color:rgba(255,255,255,.12);color:#fff}
+.ai-scout-output .kicker{color:#d4d9e1}
+@media(hover:hover) and (pointer:fine){.primary:hover,.secondary:hover,.dark:hover,.copy:hover{transform:translateY(-1px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media(max-width:850px){.wrap{padding-left:18px;padding-right:18px}}
+@media(max-width:560px){.wrap{padding:0 12px}.bar{padding:0 12px}.panel{border-radius:17px}.primary,.secondary,.dark,.copy{min-height:46px}.hero{padding:32px 0 24px}}
