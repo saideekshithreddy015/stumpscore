@@ -70,12 +70,16 @@ function renderLive() {
   $("#bid-amount").min = (minimum / currencyScale()).toFixed(3);
   $("#bid-amount").step = (increment(state.current_bid || player.base_price) / currencyScale()).toFixed(3);
   $("#bid-amount").placeholder = "Minimum " + money(minimum);
-  $("#team-strip").innerHTML = state.teams.slice(0,5).map(team => '<div class="stat"><small>'+esc(team.short_name)+' · PURSE</small><b>'+money(team.purse)+'</b><small>'+team.squad.length+'/'+state.squad_limit+' players</small></div>').join("");
+  $("#team-strip").innerHTML = state.teams.slice(0,5).map(team => '<div class="stat"><small>'+esc(team.short_name)+' · PURSE</small><b>'+money(team.purse)+'</b><small>'+team.squad.length+'/'+state.squad_limit+' players · RTM '+(team.rtm_remaining||0)+'</small></div>').join("");
   $("#purse-table").innerHTML = state.teams.map(team => '<div class="purse-row"><span>'+esc(team.name)+' <small>('+team.squad.length+'/'+state.squad_limit+')</small><small> · '+team.overseas_count+'/'+state.overseas_limit+' overseas</small></span><b>'+money(team.purse)+'</b><div class="purse-bar"><i style="width:'+Math.max(0,Math.min(100,team.purse/state.starting_purse*100))+'%"></i></div></div>').join("");
   $("#bid-tape").innerHTML = state.bid_history.slice(-12).reverse().map(bid => '<div class="bid-entry"><span>'+esc(bid.team_name)+'<small>'+esc(bid.participant)+'</small></span><b>'+money(bid.amount)+'</b></div>').join("") || '<p class="hint">No bids yet. Open the bidding.</p>';
   $("#last-result").textContent = state.last_result || "";
   const mine = myTeam();
-  $("#place-bid").disabled = !mine || state.is_paused || state.highest_bid_team_id === mine?.id || mine?.squad.length >= state.squad_limit;
+  $("#place-bid").disabled = !mine || state.is_paused || state.rtm_window_open || state.highest_bid_team_id === mine?.id || mine?.squad.length >= state.squad_limit;
+  const canRtm = !!(state.rtm_window_open && mine && player.rtm_team_id === mine.id && (mine.rtm_remaining||0) > 0);
+  $("#exercise-rtm").classList.toggle("hidden",!canRtm);
+  $("#exercise-rtm").disabled = !canRtm || mine.purse < state.current_bid;
+  $("#exercise-rtm").textContent = "Match " + money(state.current_bid) + " · RTM (" + (mine?.rtm_remaining||0) + " left)";
   $("#bid-amount").disabled = $("#place-bid").disabled;
   $("#pause-auction").classList.toggle("hidden", !isHost() || state.is_paused);
   $("#resume-auction").classList.toggle("hidden", !isHost() || !state.is_paused);
@@ -367,6 +371,12 @@ $("#start-auction").addEventListener("click", async () => {
   if(!roomCode || !manager) return;
   try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/start?host="+encodeURIComponent(manager),"POST")); }
   catch(error) { setMessage(error.message); }
+});
+$("#exercise-rtm").addEventListener("click", async () => {
+  try {
+    renderRoom(await api("/api/auction/rooms/"+roomCode+"/rtm","POST",{participant:manager}));
+    setMessage("Right to Match exercised. Player awarded to your franchise.");
+  } catch(error) { setMessage(error.message); }
 });
 $("#place-bid").addEventListener("click", async () => {
   const amount=Number($("#bid-amount").value) * currencyScale();
