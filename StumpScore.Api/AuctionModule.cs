@@ -347,12 +347,12 @@ public static partial class AuctionModule
                 if (team is null) throw new AuctionRuleException("You do not control a franchise in this room.");
                 if (state.HighestBidTeamId == team.Id) throw new AuctionRuleException("Your franchise already holds the highest bid.");
                 var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid, state.Currency);
-                if (request.Amount < minimum) throw new AuctionRuleException($"Next valid bid is {minimum:0.##} lakhs.");
-                if ((request.Amount - minimum) % Increment(minimum, state.Currency) != 0) throw new AuctionRuleException($"Use valid bid steps of ₹{Increment(minimum):0.##} lakh.");
+                if (request.Amount < minimum) throw new AuctionRuleException(state.Currency == "USD" ? $"Next valid bid is ${minimum:0.##} thousand." : $"Next valid bid is ₹{minimum:0.##} lakh.");
+                if ((request.Amount - minimum) % Increment(minimum, state.Currency) != 0) throw new AuctionRuleException(state.Currency == "USD" ? $"Use valid bid steps of ${Increment(minimum, state.Currency):0.##} thousand." : $"Use valid bid steps of ₹{Increment(minimum, state.Currency):0.##} lakh.");
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
                 var minimumRoster = state.Format == "sprint5" ? 5 : 11;
                 var minimumReserve = Math.Max(0, minimumRoster - (team.Squad.Count + 1)) * 50m;
-                if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException($"Keep at least ₹{minimumReserve:0.##} lakh available to complete a {minimumRoster}-player squad.");
+                if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException(state.Currency == "USD" ? $"Keep at least ${minimumReserve:0.##} thousand available to complete a {minimumRoster}-player squad." : $"Keep at least ₹{minimumReserve:0.##} lakh available to complete a {minimumRoster}-player squad.");
                 if (team.Squad.Count >= state.SquadLimit) throw new AuctionRuleException("Your squad is full.");
                 if (IsOverseas(player) && team.OverseasCount >= state.OverseasLimit) throw new AuctionRuleException("Your overseas-player quota is full.");
                 state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
