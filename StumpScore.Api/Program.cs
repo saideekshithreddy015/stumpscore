@@ -70,6 +70,7 @@ static string GetRateLimitPartition(HttpContext context)
 }
 
 var app = builder.Build();
+app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path.Value ?? "";
@@ -163,7 +164,6 @@ app.Use(async (context, next) =>
 
     await next();
 });
-app.UseRateLimiter();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<StumpScoreDb>();
