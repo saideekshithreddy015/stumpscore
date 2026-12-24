@@ -385,27 +385,7 @@ public static partial class AuctionModule
                 if (state.Status != "live") throw new AuctionRuleException("Auction is not live.");
                 if (state.IsPaused) throw new AuctionRuleException("Resume the auction before advancing.");
                 if (state.BidDeadline > DateTimeOffset.UtcNow) throw new AuctionRuleException("Wait for the bidding timer to expire.");
-                var player = CurrentPlayer(state);
-                if (state.HighestBidTeamId is not null)
-                {
-                    var index = state.Teams.FindIndex(t => t.Id == state.HighestBidTeamId);
-                    var team = state.Teams[index];
-                    state.Teams[index] = team with { Purse = team.Purse - state.CurrentBid, Squad = [.. team.Squad, player.Id], OverseasCount = team.OverseasCount + (IsOverseas(player) ? 1 : 0) };
-                    state.SoldPlayerIds.Add(player.Id);
-                    state = state with { LastResult = $"{player.Name} SOLD to {team.Name} for {state.CurrentBid:0.##} lakhs." };
-                }
-                else
-                {
-                    state.UnsoldPlayerIds.Add(player.Id);
-                    state = state with { LastResult = $"{player.Name} went UNSOLD." };
-                }
-                var next = state.CurrentPlayerIndex + 1;
-                if (next >= LotCount(state))
-                {
-                    var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
-                    state = state with { Status = "completed", CurrentPlayerIndex = state.CurrentPlayerIndex, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
-                }
-                else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)) };
+                state = SettleOrOpenRtm(state, DateTimeOffset.UtcNow);
                 Working[code.ToUpperInvariant()] = state;
             });
         });
