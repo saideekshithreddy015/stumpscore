@@ -384,7 +384,7 @@ public static partial class AuctionModule
 
             if (state.BidDeadline is { } deadline && deadline <= now)
             {
-                state = SettleAndMove(state, now);
+                state = SettleOrOpenRtm(state, now);
                 changed = true;
             }
             else if (state.AutoFillBots && state.NextAiActionAt is { } aiAt && aiAt <= now && state.Status == "live")
