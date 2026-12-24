@@ -283,12 +283,14 @@ public static partial class AuctionModule
             if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
             var participantName = request.Participant.Trim();
             var existingToken = await db.AccessTokens.AnyAsync(x => x.RoomCode == code.ToUpperInvariant()
-                && x.Participant == participantName && x.RevokedAt == null, ct);
+                && x.Participant.ToLower() == participantName.ToLower()
+                && x.RevokedAt == null && x.CreatedAt >= DateTimeOffset.UtcNow.AddDays(-30), ct);
             if (existingToken) return Results.Conflict(new { detail = "This manager already has an active room session." });
             var participantToken = AuctionAccessSecurity.CreateToken();
             db.AccessTokens.Add(new AuctionAccessToken
             {
-                RoomCode = code.ToUpperInvariant(), Participant = participantName, IsHost = false,
+                RoomCode = code.ToUpperInvariant(), Participant = participantName,
+                IsHost = state.Participants.Count > 0 && state.Participants[0].Equals(participantName, StringComparison.OrdinalIgnoreCase),
                 TokenHash = AuctionAccessSecurity.Hash(participantToken), CreatedAt = DateTimeOffset.UtcNow
             });
             await db.SaveChangesAsync(ct);
