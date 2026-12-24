@@ -231,7 +231,7 @@ public static partial class AuctionModule
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
             {
                 ScoutCooldowns.TryRemove(code.ToUpperInvariant(), out _);
-                return Results.Problem("AI Scout could not complete this analysis. Try again later.", statusCode = 502);
+                return Results.Problem("AI Scout could not complete this analysis. Try again later.", statusCode: 502);
             }
         });
 
