@@ -177,7 +177,7 @@ public static partial class AuctionModule
         app.MapGet("/api/auction/rooms", async (AuctionDb db, CancellationToken ct) =>
         {
             var rooms = await db.Rooms.Where(x => x.Status != "completed").OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct);
-            return Results.Ok(rooms.Where(x => Read(x).IsPublic).Select(x => new { x.Code, x.Name, x.Host, x.Mode, x.Status, x.CreatedAt, format = Read(x).Format, state = Read(x).Teams.Select(t => new { t.Id, t.Name, t.Purse, squad_size = t.Squad.Count }) }));
+            return Results.Ok(rooms.Where(x => { var state = Read(x); return state.IsPublic && state.Players.All(p => p.ProviderId.HasValue); }).Select(x => new { x.Code, x.Name, x.Host, x.Mode, x.Status, x.CreatedAt, format = Read(x).Format, state = Read(x).Teams.Select(t => new { t.Id, t.Name, t.Purse, squad_size = t.Squad.Count }) }));
         });
         app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, IHttpClientFactory factory, CancellationToken ct) =>
         {
@@ -229,6 +229,7 @@ public static partial class AuctionModule
                 var state = Read(room);
                 try
                 {
+                    if (state.Players.Any(player => !player.ProviderId.HasValue)) throw new AuctionRuleException("This is an older room with sample players. Create a new room to auction real cricketers.");
                     if (state.Status != "lobby") throw new AuctionRuleException("This auction has already started.");
                     var participant = request.Participant?.Trim() ?? "";
                     if (participant.Length is < 1 or > 32) throw new AuctionRuleException("Enter a manager name of 1–32 characters.");
@@ -268,6 +269,7 @@ public static partial class AuctionModule
             {
                 if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can start the auction.");
                 if (state.Status != "lobby") throw new AuctionRuleException("Auction has already started.");
+                if (state.Players.Any(player => !player.ProviderId.HasValue)) throw new AuctionRuleException("This is an older room with sample players. Create a new room to auction real cricketers.");
                 if (state.Mode == "multiplayer" && state.Participants.Count < 2) throw new AuctionRuleException("Invite at least one other participant, or create a solo auction.");
                 state = state with { Status = "live", CurrentPlayerIndex = 0, CurrentBid = 0, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = null };
                 Working[code.ToUpperInvariant()] = state;
