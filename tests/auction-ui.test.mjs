@@ -73,3 +73,14 @@ test("auction player pool is sourced from real Sportmonks records, never generat
   assert.match(js, /playerPortrait/);
   assert.match(js, /cdn\.sportmonks\.com/);
 });
+
+
+test("worldwide player browser is paginated and each room receives a bounded real-player shortlist", () => {
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  assert.match(module, /pageSize = 60/);
+  assert.match(module, /has_more = page \* pageSize < total/);
+  assert.match(module, /Take\(400\)/);
+  assert.match(js, /page_size/);
+  assert.match(js, /load-more-players/);
+  assert.match(html, /id="load-more-players"/);
+});
