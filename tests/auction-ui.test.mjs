@@ -84,3 +84,9 @@ test("worldwide player browser is paginated and each room receives a bounded rea
   assert.match(js, /load-more-players/);
   assert.match(html, /id="load-more-players"/);
 });
+
+
+test("Sportmonks player token URLs are excluded from informational HTTP logs", () => {
+  const program = readFileSync(new URL("../StumpScore.Api/Program.cs", import.meta.url), "utf8");
+  assert.match(program, /HttpClient\.sportmonks-catalog", LogLevel\.Warning/);
+});
