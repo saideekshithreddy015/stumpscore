@@ -152,17 +152,27 @@ public static partial class AuctionModule
         }
 
         app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
-        app.MapGet("/api/auction/players", async (string? search, string? role, string? country, IHttpClientFactory factory, CancellationToken ct) =>
+        app.MapGet("/api/auction/players", async (string? search, string? role, string? country, int page, int pageSize, IHttpClientFactory factory, CancellationToken ct) =>
         {
             var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
             if (catalog.Players.Count == 0)
                 return Results.Problem(catalog.Error ?? "The real-player catalogue is unavailable. No fictional fallback is used.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize <= 0 ? 60 : pageSize, 1, 100);
             IEnumerable<AuctionPlayer> rows = catalog.Players;
             if (!string.IsNullOrWhiteSpace(search)) rows = rows.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(role)) rows = rows.Where(p => p.Role.Equals(role, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(country)) rows = rows.Where(p => p.Country.Equals(country, StringComparison.OrdinalIgnoreCase));
-            var result = rows.OrderByDescending(p => p.Rating).ThenBy(p => p.Name).ToList();
-            return Results.Ok(new { source = catalog.Source, total = result.Count, countries = catalog.Players.Select(p => p.Country).Distinct().OrderBy(x => x), players = result });
+            var total = rows.Count();
+            var players = rows.OrderByDescending(p => p.Rating).ThenBy(p => p.Name)
+                .Skip((page - 1) * pageSize).Take(pageSize).ToList();
+            return Results.Ok(new
+            {
+                source = catalog.Source, total, page, page_size = pageSize,
+                has_more = page * pageSize < total,
+                countries = catalog.Players.Select(p => p.Country).Distinct().OrderBy(x => x),
+                players
+            });
         });
         app.MapGet("/api/auction/rooms", async (AuctionDb db, CancellationToken ct) =>
         {
@@ -186,7 +196,7 @@ public static partial class AuctionModule
             var code = NewCode();
             var teams = FranchiseNames.Take(request.TeamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", request.Purse, [], 0)).ToList();
             var participants = new List<string> { request.Host.Trim() };
-            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, catalog.Players.OrderBy(_ => Random.Shared.Next()).ToList(), [], [], [], participants, null, null)
+            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, catalog.Players.OrderBy(_ => Random.Shared.Next()).Take(400).ToList(), [], [], [], participants, null, null)
             {
                 Format = format, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
