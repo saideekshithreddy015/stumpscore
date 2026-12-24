@@ -58,6 +58,13 @@ builder.Services.AddHttpClient("sportmonks", client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("StumpScore/2.0");
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
+builder.Services.AddHttpClient("sportmonks-catalog", client =>
+{
+    client.BaseAddress = new Uri("https://cricket.sportmonks.com/api/v2.0/");
+    client.Timeout = TimeSpan.FromSeconds(45);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("StumpScore/2.0");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+});
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
