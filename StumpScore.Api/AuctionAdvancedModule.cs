@@ -248,7 +248,7 @@ public static partial class AuctionModule
                 var squad = state.Players.Where(p => team.Squad.Contains(p.Id)).ToList();
                 var counts = squad.GroupBy(p => p.Role).ToDictionary(g => g.Key, g => g.Count());
                 var average = squad.Count == 0 ? 0 : squad.Average(p => p.Rating);
-                var required = state.Format == "sprint5" ? 5 : 11;
+                var required = state.MinimumSquad > 0 ? state.MinimumSquad : (state.Format == "sprint5" ? 5 : 11);
                 var roleScore = state.Format == "sprint5"
                     ? Math.Min(100, (counts.GetValueOrDefault("Batter") * 12) + (counts.GetValueOrDefault("All-rounder") * 16) + (counts.GetValueOrDefault("Fast bowler") * 16) + (counts.GetValueOrDefault("Spinner") * 12) + (counts.GetValueOrDefault("Wicketkeeper") * 12))
                     : Math.Min(100, (Math.Min(5, counts.GetValueOrDefault("Batter")) * 10) + (Math.Min(1, counts.GetValueOrDefault("Wicketkeeper")) * 12) + (Math.Min(3, counts.GetValueOrDefault("All-rounder")) * 8) + (Math.Min(4, counts.GetValueOrDefault("Fast bowler")) * 7) + (Math.Min(2, counts.GetValueOrDefault("Spinner")) * 7));
@@ -356,7 +356,7 @@ public static partial class AuctionModule
             {
                 var player = CurrentPlayer(state);
                 var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
-                var minimumRoster = state.Format == "sprint5" ? 5 : 11;
+                var minimumRoster = state.MinimumSquad > 0 ? state.MinimumSquad : (state.Format == "sprint5" ? 5 : 11);
                 var candidates = state.Teams
                     .Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId &&
                         t.Purse >= minimum + Math.Max(0, minimumRoster - (t.Squad.Count + 1)) * 50m &&
