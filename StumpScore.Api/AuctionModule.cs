@@ -66,6 +66,7 @@ public sealed record AuctionState(
     public int? IplSeason { get; init; }
     public string Currency { get; init; } = "INR";
     public string IplAuctionType { get; init; } = "custom";
+    public int AuctionLotCount { get; init; }
     public bool IsPublic { get; init; } = true;
     public bool AutoFillBots { get; init; } = true;
     public bool IsPaused { get; init; }
@@ -231,7 +232,7 @@ public static partial class AuctionModule
             var rooms = await db.Rooms.Where(x => x.Status != "completed").OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct);
             return Results.Ok(rooms.Where(x => { var state = Read(x); return state.IsPublic && state.Players.All(p => p.ProviderId.HasValue); }).Select(x => new { x.Code, x.Name, x.Host, x.Mode, x.Status, x.CreatedAt, format = Read(x).Format, state = Read(x).Teams.Select(t => new { t.Id, t.Name, t.Purse, squad_size = t.Squad.Count }) }));
         });
-        app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, IHttpClientFactory factory, CancellationToken ct) =>
+        app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, IHttpClientFactory factory, IWebHostEnvironment env, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host)) return Results.BadRequest(new { detail = "Room name and host name are required." });
             if (request.Name.Trim().Length > 60 || request.Host.Trim().Length > 32) return Results.BadRequest(new { detail = "Room names are limited to 60 characters and manager names to 32 characters." });
@@ -259,10 +260,15 @@ public static partial class AuctionModule
                 return new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", teamPurse, [], 0);
             }).ToList();
             var participants = new List<string> { request.Host.Trim() };
-            var auctionPlayers = catalog.Players.Select(player => player with { BasePrice = currency == "USD" ? (player.Rating >= 90 ? 450m : player.Rating >= 80 ? 200m : 50m) : player.BasePrice }).OrderBy(_ => Random.Shared.Next()).Take(400).ToList();
-            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, auctionPlayers, [], [], [], participants, null, null)
+            var seed = profile is null ? null : IplAuctionSeedBuilder.Build(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), profile, catalog.Players, teams);
+            if (seed is not null) teams = seed.Teams;
+            var auctionLots = seed?.AuctionLots ?? catalog.Players
+                .Select(player => player with { BasePrice = currency == "USD" ? (player.Rating >= 90 ? 450m : player.Rating >= 80 ? 200m : 50m) : player.BasePrice })
+                .OrderBy(_ => Random.Shared.Next()).Take(400).ToList();
+            var allPlayers = seed is null ? auctionLots : auctionLots.Concat(seed.RetainedPlayers).DistinctBy(player => player.Id).ToList();
+            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, allPlayers, [], [], [], participants, null, null)
             {
-                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
+                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
             };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
@@ -387,7 +393,7 @@ public static partial class AuctionModule
                     state = state with { LastResult = $"{player.Name} went UNSOLD." };
                 }
                 var next = state.CurrentPlayerIndex + 1;
-                if (next >= state.Players.Count)
+                if (next >= LotCount(state))
                 {
                     var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
                     state = state with { Status = "completed", CurrentPlayerIndex = state.CurrentPlayerIndex, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
@@ -518,6 +524,7 @@ public static partial class AuctionModule
     }
     private static AuctionState Read(AuctionRoom room) => JsonSerializer.Deserialize<AuctionState>(room.StateJson, Json) ?? throw new InvalidOperationException("Auction room state is invalid.");
     private static string NewCode() => Convert.ToHexString(RandomNumberGenerator.GetBytes(6));
+    private static int LotCount(AuctionState s) => s.AuctionLotCount > 0 ? s.AuctionLotCount : s.Players.Count;
     private static AuctionPlayer CurrentPlayer(AuctionState s) => s.Players[s.CurrentPlayerIndex];
     private static bool IsOverseas(AuctionPlayer p) => p.Country != "India";
     private static decimal Increment(decimal bid, string currency = "INR") => currency == "USD" ? (bid < 500 ? 10 : bid < 2000 ? 25 : 50) : bid < 100 ? 5 : bid < 500 ? 10 : bid < 1000 ? 20 : 25;
