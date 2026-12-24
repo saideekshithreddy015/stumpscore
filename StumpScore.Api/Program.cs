@@ -9,6 +9,12 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsProduction()
+    && (!IsPostgresConnection(Environment.GetEnvironmentVariable("DATABASE_URL"))
+        || !IsPostgresConnection(Environment.GetEnvironmentVariable("AUCTION_DATABASE_URL"))))
+{
+    throw new InvalidOperationException("Production requires separate persistent PostgreSQL databases configured with DATABASE_URL and AUCTION_DATABASE_URL. SQLite is development/test only.");
+}
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
