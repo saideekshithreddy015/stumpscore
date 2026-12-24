@@ -51,8 +51,12 @@ public static class AuctionAccessSecurity
 public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true, int? IplSeason = null);
 public sealed record AuctionJoinRequest(string Participant, string TeamId);
 public sealed record AuctionBidRequest(string Participant, decimal Amount);
-public sealed record AuctionPlayer(string Id, string Name, string Country, string Role, decimal BasePrice, string BattingStyle, string BowlingStyle, int Rating, string? ImagePath = null, int? ProviderId = null);
-public sealed record AuctionTeam(string Id, string Name, string ShortName, string Owner, decimal Purse, List<string> Squad, int OverseasCount);
+public sealed record AuctionRtmRequest(string Participant);
+public sealed record AuctionPlayer(string Id, string Name, string Country, string Role, decimal BasePrice, string BattingStyle, string BowlingStyle, int Rating, string? ImagePath = null, int? ProviderId = null, string? RtmTeamId = null);
+public sealed record AuctionTeam(string Id, string Name, string ShortName, string Owner, decimal Purse, List<string> Squad, int OverseasCount)
+{
+    public int RtmRemaining { get; init; }
+}
 public sealed record AuctionBid(string TeamId, string TeamName, string Participant, decimal Amount, DateTimeOffset At);
 public sealed record AuctionState(
     int Version, string Code, string Name, string Mode, string Status, int TeamCount,
@@ -68,6 +72,8 @@ public sealed record AuctionState(
     public string IplAuctionType { get; init; } = "custom";
     public int AuctionLotCount { get; init; }
     public int MinimumSquad { get; init; } = 11;
+    public bool RtmWindowOpen { get; init; }
+    public DateTimeOffset? RtmDeadline { get; init; }
     public bool IsPublic { get; init; } = true;
     public bool AutoFillBots { get; init; } = true;
     public bool IsPaused { get; init; }
