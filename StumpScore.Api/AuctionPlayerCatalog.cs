@@ -59,7 +59,7 @@ public static class AuctionPlayerCatalog
                 var name = ReadString(item, "fullname");
                 if (string.IsNullOrWhiteSpace(name))
                     name = string.Join(" ", new[] { ReadString(item, "firstname"), ReadString(item, "lastname") }.Where(x => !string.IsNullOrWhiteSpace(x)));
-                if (string.IsNullOrWhiteSpace(name)) continue;
+                if (!IsRealProviderName(name)) continue;
                 var countryId = item.TryGetProperty("country_id", out var countryElement) && countryElement.TryGetInt32(out var parsedCountry) ? parsedCountry : -1;
                 if (!countries.TryGetValue(countryId, out var countryName) || string.IsNullOrWhiteSpace(countryName)) continue;
                 var batting = NormalizeBatting(ReadString(item, "battingstyle"));
@@ -90,6 +90,16 @@ public static class AuctionPlayerCatalog
         return Cached.Count > 0
             ? new(Cached, "Sportmonks Cricket API · cached real player records · game-only valuations", LastError)
             : new(Array.Empty<AuctionPlayer>(), "Sportmonks Cricket API", LastError ?? "Real-player catalogue unavailable.");
+    }
+
+    private static bool IsRealProviderName(string value)
+    {
+        var name = string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length < 3 || !name.Any(char.IsLetter)) return false;
+        var normalized = name.Trim().ToLowerInvariant();
+        if (normalized is "unknown" or "unknown player" or "n/a" or "na" or "test" or "test player" or "dummy" or "dummy player" or "sample" or "sample player" or "fictional" or "fictional player" or "player") return false;
+        if (System.Text.RegularExpressions.Regex.IsMatch(normalized, @"^(player|test|dummy|sample|unknown)\s*#?\d+$")) return false;
+        return true;
     }
 
     private static string ReadString(JsonElement item, string property) =>
