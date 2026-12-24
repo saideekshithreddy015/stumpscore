@@ -22,7 +22,7 @@ test("live auction controls are wired", () => {
 test("chat and franchise trading controls are wired", () => {
   assert.match(js, /\$\("#chat-form"\)\.addEventListener\("submit"/);
   assert.match(js, /\$\("#propose-trade"\)\.addEventListener\("click"/);
-  assert.ok(js.includes("/trades/"+button.dataset.trade+"/respond") || js.includes("/trades/"+button.dataset.trade+"\/respond"));
+  assert.ok(js.includes('"/trades/"+button.dataset.trade+"/respond"'));
 });
 
 test("result downloads and invite sharing are wired", () => {
