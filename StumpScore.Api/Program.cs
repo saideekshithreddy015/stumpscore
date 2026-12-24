@@ -425,3 +425,5 @@ public static class Sportmonks
         }
     }
 }
+
+public partial class Program { }
