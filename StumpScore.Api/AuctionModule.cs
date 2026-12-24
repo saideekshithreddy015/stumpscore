@@ -48,7 +48,7 @@ public static class AuctionAccessSecurity
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 }
 
-public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true, int? IplSeason = null);
+public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true, int? IplSeason = null, string? Franchise = null);
 public sealed record AuctionJoinRequest(string Participant, string TeamId);
 public sealed record AuctionBidRequest(string Participant, decimal Amount);
 public sealed record AuctionRtmRequest(string Participant);
@@ -166,6 +166,12 @@ public static partial class AuctionModule
                     """);
         }
 
+        app.MapGet("/api/auction/franchises", (int? season, int count = 10) =>
+        {
+            if (count is < 2 or > 10 || (season.HasValue && IplAuctionHistory.Get(season.Value) is null))
+                return Results.BadRequest(new { detail = "Choose a supported season and between 2 and 10 franchises." });
+            return Results.Ok(new { franchises = IplAuctionHistory.TeamNames(season).Take(count).ToArray() });
+        });
         app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
         app.MapGet("/api/auction/ipl/seasons", () => Results.Ok(IplAuctionHistory.All.Select(profile => profile with
         {
@@ -270,10 +276,14 @@ public static partial class AuctionModule
             if (catalog.Players.Count < squadLimit)
                 return Results.Problem(catalog.Error ?? $"The real-player catalogue currently has only {catalog.Players.Count} eligible records; at least {squadLimit} are required. No fictional players will be inserted.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var code = NewCode();
-            var teams = IplAuctionHistory.TeamNames(profile?.Season).Take(teamCount).Select((name, i) =>
+            var franchiseNames = IplAuctionHistory.TeamNames(profile?.Season).Take(teamCount).ToList();
+            var selectedFranchise = string.IsNullOrWhiteSpace(request.Franchise) ? franchiseNames[0] : request.Franchise.Trim();
+            var selectedTeamIndex = franchiseNames.FindIndex(name => name.Equals(selectedFranchise, StringComparison.OrdinalIgnoreCase));
+            if (selectedTeamIndex < 0) return Results.BadRequest(new { detail = "Choose a franchise available in the selected auction format and season." });
+            var teams = franchiseNames.Select((name, i) =>
             {
                 var teamPurse = profile?.TeamPurseUnits.TryGetValue(name, out var remaining) == true ? remaining : purse;
-                return new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", teamPurse, [], 0);
+                return new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == selectedTeamIndex ? request.Host.Trim() : "AI Franchise", teamPurse, [], 0);
             }).ToList();
             var participants = new List<string> { request.Host.Trim() };
             var seed = profile is null ? null : IplAuctionSeedBuilder.Build(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), profile, catalog.Players, teams);
