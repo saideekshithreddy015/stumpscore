@@ -177,3 +177,12 @@ footer{border-color:rgba(255,255,255,.1);color:#d6dbe3}footer span{color:#818a98
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:850px){.wrap{padding-left:18px;padding-right:18px}}
 @media(max-width:560px){.wrap{padding:0 12px}.bar{padding:0 12px}.panel{border-radius:17px}.primary,.secondary,.dark,.copy{min-height:46px}.hero{padding:32px 0 24px}}
+
+
+/* Reliable pointer and keyboard interaction across desktop and touch devices. */
+button:not(:disabled) { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid #c79b48;
+  outline-offset: 2px;
+}
+button:disabled { pointer-events: none; }
