@@ -355,7 +355,7 @@ public static partial class AuctionModule
             else if (state.AutoFillBots && state.NextAiActionAt is { } aiAt && aiAt <= now && state.Status == "live")
             {
                 var player = CurrentPlayer(state);
-                var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
+                var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid, state.Currency);
                 var minimumRoster = state.MinimumSquad > 0 ? state.MinimumSquad : (state.Format == "sprint5" ? 5 : 11);
                 var candidates = state.Teams
                     .Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId &&
