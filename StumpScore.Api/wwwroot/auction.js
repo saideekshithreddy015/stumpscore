@@ -23,6 +23,8 @@ function renderRoom(next) {
   $("#room-name").textContent = next.name;
   $("#room-code").textContent = next.code;
   $("#room-mode").textContent = (next.ipl_season ? "IPL " + next.ipl_season + " · " + (next.ipl_auction_type || "custom").toUpperCase() : "CUSTOM") + " · " + (next.mode || "").toUpperCase();
+  const rulesBanner = $("#season-rule-banner");
+  if (rulesBanner) rulesBanner.textContent = next.ipl_season ? "Historical rules profile: IPL " + next.ipl_season + " · " + next.currency + " · " + next.ipl_auction_type + " auction. This is a StumpScore re-enactment, not an official IPL event." : "Custom StumpScore auction rules.";
   $("#room-status").textContent = next.is_paused ? "PAUSED" : (next.status || "").toUpperCase();
   $("#lobby-teams").innerHTML = next.teams.map(team => '<div class="team-chip"><b>'+esc(team.name)+'</b><small>'+esc(team.owner)+' · '+money(team.purse)+'</small></div>').join("");
   $("#lobby").classList.toggle("hidden", next.status !== "lobby");
@@ -60,7 +62,8 @@ function renderLive() {
   if (!player) return;
   $("#player-number").textContent = "PLAYER " + String(state.current_player_index + 1).padStart(2, "0") + " / " + state.players.length;
   $("#player-card").innerHTML = '<div class="eyebrow">REAL PLAYER PROFILE · '+esc(player.country.toUpperCase())+'</div>'+playerPortrait(player)+'<h2>'+esc(player.name)+'</h2><p>'+esc(player.role)+' · '+esc(player.batting_style)+' batter · '+esc(player.bowling_style)+' bowling</p><div class="player-tags"><span>GAME BASE '+money(player.base_price)+'</span><span>GAME SCOUT SCORE '+player.rating+'/100</span><span>'+esc(player.country)+'</span><span>'+(player.country === "India" ? "DOMESTIC" : "OVERSEAS")+'</span></div>';
-  $("#current-bid").innerHTML = money(state.current_bid).replace(" Cr", " <small>Cr</small>");
+  $("#bid-label").childNodes[0].textContent = activeCurrency === "USD" ? "Your bid (USD million)" : "Your bid (₹ crore)";
+  $("#current-bid").innerHTML = money(state.current_bid).replace(" Cr", " <small>Cr</small>").replace("m", " <small>m</small>");
   const leader = state.teams.find(team => team.id === state.highest_bid_team_id);
   $("#bid-leader").textContent = leader ? "Leading: " + leader.name : "Waiting for the opening bid";
   const minimum = state.current_bid ? state.current_bid + increment(state.current_bid) : player.base_price;
