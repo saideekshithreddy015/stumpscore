@@ -120,6 +120,46 @@ public static partial class AuctionModule
                 Working[code.ToUpperInvariant()] = state;
             }));
 
+        app.MapPost("/api/auction/rooms/{code}/simulate", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+        {
+            return await Mutate(code, db, hub, ct, state =>
+            {
+                if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can simulate the remaining auction.");
+                if (state.Status != "live") throw new AuctionRuleException("Only a live auction can be simulated.");
+                if (state.IsPaused) throw new AuctionRuleException("Resume the auction before simulating the remaining lots.");
+
+                var simulatedLots = 0;
+                while (state.Status == "live" && state.CurrentPlayerIndex < (state.AuctionLotCount > 0 ? state.AuctionLotCount : state.Players.Count))
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    var player = state.Players[state.CurrentPlayerIndex];
+                    state = state with { CurrentBid = 0, HighestBidTeamId = null, RtmWindowOpen = false, RtmDeadline = null };
+                    for (var round = 0; round < 6; round++)
+                    {
+                        var nextBid = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid, state.Currency);
+                        var minimumRoster = state.MinimumSquad > 0 ? state.MinimumSquad : (state.Format == "sprint5" ? 5 : 11);
+                        var candidates = state.Teams
+                            .Where(team => team.Id != state.HighestBidTeamId
+                                && team.Purse >= nextBid + Math.Max(0, minimumRoster - (team.Squad.Count + 1)) * 50m
+                                && team.Squad.Count < state.SquadLimit
+                                && (!IsOverseas(player) || team.OverseasCount < state.OverseasLimit))
+                            .Select(team => new { Team = team, Interest = AiInterest(state, team, player) })
+                            .Where(candidate => candidate.Interest > 42)
+                            .OrderByDescending(candidate => candidate.Interest)
+                            .ToList();
+                        var chosen = candidates.FirstOrDefault(candidate => Random.Shared.Next(100) < Math.Clamp(candidate.Interest - 22, 5, 82));
+                        if (chosen is null) break;
+                        state.BidHistory.Add(new AuctionBid(chosen.Team.Id, chosen.Team.Name, "Auction Simulator", nextBid, now) { PlayerId = player.Id });
+                        state = state with { CurrentBid = nextBid, HighestBidTeamId = chosen.Team.Id };
+                        AddActivity(state, "simulated_bid", chosen.Team.Name, $"Simulated bid {MoneyLabel(state, nextBid)} for {player.Name}.");
+                    }
+                    state = SettleAndMove(state, now);
+                    simulatedLots++;
+                }
+                AddActivity(state, "simulation_completed", host, $"Fast-forwarded {simulatedLots} remaining player lots using franchise AI.");
+                Working[code.ToUpperInvariant()] = state;
+            });
+        });
         app.MapPost("/api/auction/rooms/{code}/trades", async (string code, AuctionTradeRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
             await Mutate(code, db, hub, ct, state =>
             {
