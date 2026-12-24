@@ -66,10 +66,10 @@ public static class IplAuctionSeedBuilder
             .ToDictionary(x => x.Key, x => x.First());
         var playerCache = new Dictionary<string, AuctionPlayer>();
 
-        AuctionPlayer MakePlayer(string id, decimal? officialBasePrice = null)
+        AuctionPlayer MakePlayer(string id, decimal? officialBasePrice = null, string? rtmTeamId = null)
         {
             if (playerCache.TryGetValue(id, out var cached))
-                return officialBasePrice.HasValue ? cached with { BasePrice = officialBasePrice.Value } : cached;
+                return cached with { BasePrice = officialBasePrice ?? cached.BasePrice, RtmTeamId = rtmTeamId ?? cached.RtmTeamId };
             if (!playersById.TryGetValue(id, out var source))
                 return new AuctionPlayer("ipl-" + id, "Unknown player", "Unknown", "Batter", officialBasePrice ?? 20m, "right", "", 70, null, int.TryParse(id, out var unknownId) ? unknownId : null);
 
@@ -86,7 +86,7 @@ public static class IplAuctionSeedBuilder
                 Text(source, "bowling_style"),
                 GameRating(source, previous.ValueKind == JsonValueKind.Undefined ? null : previous),
                 provider?.ImagePath,
-                provider?.ProviderId ?? (int.TryParse(id, out var parsed) ? parsed : null));
+                provider?.ProviderId ?? (int.TryParse(id, out var parsed) ? parsed : null), rtmTeamId);
             playerCache[id] = player;
             return player;
         }
@@ -112,14 +112,22 @@ public static class IplAuctionSeedBuilder
         {
             var squad = seededByTeam[Normalize(team.Name)];
             var purse = profile.TeamPurseUnits.TryGetValue(team.Name, out var officialPurse) ? officialPurse : team.Purse;
+            var retainedCount = seededRows.Count(x => Text(x, "how") == "retained" && Normalize(Text(x, "team_name")) == Normalize(team.Name));
+            var rtmRemaining = profile.TeamRtmRemaining.TryGetValue(team.Name, out var officialRtm)
+                ? officialRtm
+                : profile.Season == 2018 ? Math.Clamp(profile.RetentionLimit - retainedCount, 0, profile.RtmLimit) : 0;
             return team with
             {
                 Purse = purse,
                 Squad = squad.Select(x => x.Id).ToList(),
-                OverseasCount = squad.Count(x => x.Country != "India")
+                OverseasCount = squad.Count(x => x.Country != "India"),
+                RtmRemaining = rtmRemaining
             };
         }).ToList();
 
+        var rtmTeamsByPlayer = seasonRows.Where(x => Text(x, "how") == "rtm")
+            .GroupBy(x => Text(x, "player_id"))
+            .ToDictionary(x => x.Key, x => Text(x.First(), "team_name"));
         var bidRows = root.GetProperty("bids").EnumerateArray()
             .Where(x => Number(x, "season") == profile.Season)
             .GroupBy(x => Text(x, "player_id"))
@@ -136,7 +144,8 @@ public static class IplAuctionSeedBuilder
                 var baseLakh = Decimal(first, "base_price_lakh");
                 if (baseLakh > 0) basePrice = baseLakh;
             }
-            lots.Add(MakePlayer(id, basePrice));
+            var rtmTeamId = rtmTeamsByPlayer.TryGetValue(id, out var rtmTeamName) ? emptyTeams.FirstOrDefault(team => Normalize(team.Name) == Normalize(rtmTeamName))?.Id : null;
+            lots.Add(MakePlayer(id, basePrice, rtmTeamId));
         }
 
         if (lots.Count < 1) return null;
