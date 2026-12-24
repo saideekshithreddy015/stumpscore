@@ -358,6 +358,7 @@ public static partial class AuctionModule
             {
                 if (state.Status != "live") throw new AuctionRuleException("Bidding is not live.");
                 if (state.IsPaused) throw new AuctionRuleException("The auction is paused.");
+                if (state.RtmWindowOpen) throw new AuctionRuleException("The Right-to-Match window is open. New bids are closed for this player.");
                 if (state.BidDeadline <= DateTimeOffset.UtcNow) throw new AuctionRuleException("The bidding timer has expired. Advance the auction.");
                 var player = CurrentPlayer(state);
                 var team = state.Teams.FirstOrDefault(t => t.Owner.Equals(request.Participant, StringComparison.OrdinalIgnoreCase));
@@ -375,6 +376,37 @@ public static partial class AuctionModule
                 state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
                 state = state with { CurrentBid = request.Amount, HighestBidTeamId = team.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = null };
                 Working[code.ToUpperInvariant()] = state;
+            });
+        });
+        app.MapPost("/api/auction/rooms/{code}/rtm", async (string code, AuctionRtmRequest request, AuctionDb db, IHubContext<AuctionHub> hub, HttpContext http, CancellationToken ct) =>
+        {
+            var participant = request.Participant?.Trim() ?? "";
+            var rawToken = http.Request.Headers["X-Auction-Participant-Token"].ToString();
+            if (string.IsNullOrWhiteSpace(participant) || string.IsNullOrWhiteSpace(rawToken))
+                return Results.Unauthorized();
+            var key = code.ToUpperInvariant();
+            var tokenHash = AuctionAccessSecurity.Hash(rawToken);
+            var authorized = await db.AccessTokens.AsNoTracking().AnyAsync(token =>
+                token.RoomCode == key && token.Participant.ToLower() == participant.ToLower()
+                && token.TokenHash == tokenHash && token.RevokedAt == null, ct);
+            if (!authorized) return Results.Unauthorized();
+            return await Mutate(code, db, hub, ct, state =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (!state.RtmWindowOpen || state.RtmDeadline is null || state.RtmDeadline <= now)
+                    throw new AuctionRuleException("The Right-to-Match window is not open.");
+                var player = CurrentPlayer(state);
+                var teamIndex = state.Teams.FindIndex(team => team.Id == player.RtmTeamId
+                    && team.Owner.Equals(participant, StringComparison.OrdinalIgnoreCase));
+                if (teamIndex < 0) throw new AuctionRuleException("This franchise does not hold the Right to Match for this player.");
+                var team = state.Teams[teamIndex];
+                if (team.RtmRemaining <= 0) throw new AuctionRuleException("This franchise has no RTM cards remaining.");
+                if (team.Purse < state.CurrentBid) throw new AuctionRuleException("Your remaining purse cannot match this bid.");
+                state.Teams[teamIndex] = team with { RtmRemaining = team.RtmRemaining - 1 };
+                state = state with { HighestBidTeamId = team.Id, RtmWindowOpen = false, RtmDeadline = null };
+                AddActivity(state, "rtm_used", team.Name, $"Matched {MoneyLabel(state, state.CurrentBid)} for {player.Name} using RTM.");
+                state = SettleAndMove(state, now);
+                Working[key] = state;
             });
         });
         app.MapPost("/api/auction/rooms/{code}/advance", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
