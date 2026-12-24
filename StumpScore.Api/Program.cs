@@ -12,6 +12,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower;
     options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
+builder.Services.AddDbContext<AuctionDb>(options => options.UseSqlite(Environment.GetEnvironmentVariable("AUCTION_DB_PATH") ?? "/var/data/stumpscore-auction.db"));
 builder.Services.AddDbContext<StumpScoreDb>(options =>
 {
     var connection = Environment.GetEnvironmentVariable("DATABASE_URL");
@@ -140,6 +141,7 @@ app.MapPost("/api/matches/{matchId}/deliveries", async (
 });
 
 app.MapHub<MatchHub>("/hubs/matches");
+AuctionModule.Map(app);
 app.MapFallbackToFile("index.html");
 app.Run();
 
