@@ -20,6 +20,7 @@ function renderRoom(next) {
   $("#room-status").textContent = next.is_paused ? "PAUSED" : (next.status || "").toUpperCase();
   $("#lobby-teams").innerHTML = next.teams.map(team => '<div class="team-chip"><b>'+esc(team.name)+'</b><small>'+esc(team.owner)+' · '+money(team.purse)+'</small></div>').join("");
   $("#lobby").classList.toggle("hidden", next.status !== "lobby");
+  $("#start-auction").classList.toggle("hidden", !isHost());
   $("#live-auction").classList.toggle("hidden", next.status !== "live");
   $("#complete").classList.toggle("hidden", next.status !== "completed");
   if (next.status === "live") renderLive();
@@ -69,6 +70,9 @@ function renderLive() {
   $("#skip-player").disabled = !isHost() || state.is_paused || !!state.highest_bid_team_id;
   $("#pass-vote").disabled = !state.participants?.includes(manager) || state.is_paused || !!state.highest_bid_team_id;
   $("#pass-vote").textContent = "Vote to pass ("+(state.pass_votes?.[player.id]?.length || 0)+"/"+(state.participants?.length || 0)+")";
+  $("#advance").classList.toggle("hidden", !isHost());
+  $("#skip-player").classList.toggle("hidden", !isHost());
+  $("#chat-form").classList.toggle("hidden", !state.participants?.some(p => p.toLowerCase() === manager.toLowerCase()));
 }
 function updateTimer() {
   if (!state || state.status !== "live") return;
@@ -99,8 +103,11 @@ async function renderComplete() {
 }
 function renderTradeDesk() {
   const own = myTeam();
+  const previousTarget = $("#trade-target").value;
   const targets = state.teams.filter(team => team.id !== own?.id && team.owner !== "AI Franchise");
   $("#trade-target").innerHTML = targets.map(team => '<option value="'+team.id+'">'+esc(team.name)+' · '+esc(team.owner)+'</option>').join("") || '<option value="">No human-managed teams available</option>';
+  const target = targets.find(team => team.id === previousTarget) || targets[0];
+  if (target) $("#trade-target").value = target.id;
   const fillPlayers = (select, team) => {
     select.innerHTML = (team?.squad || []).map(id => {
       const player = state.players.find(p => p.id === id);
@@ -108,16 +115,15 @@ function renderTradeDesk() {
     }).join("");
   };
   fillPlayers($("#trade-offer"), own);
-  const target = targets.find(team => team.id === $("#trade-target").value) || targets[0];
   fillPlayers($("#trade-request"), target);
+  $("#propose-trade").disabled = !own || !target;
   $("#trade-inbox").innerHTML = (state.trades || []).map(trade => {
-    const from = state.teams.find(team => team.id === trade.from_team_id);
-    const to = state.teams.find(team => team.id === trade.to_team_id);
-    const incoming = to?.owner?.toLowerCase() === manager.toLowerCase() && trade.status === "pending";
-    const canRespond = incoming;
+    const offering = state.teams.find(team => team.id === trade.from_team_id);
+    const receiving = state.teams.find(team => team.id === trade.to_team_id);
+    const incoming = receiving?.owner?.toLowerCase() === manager.toLowerCase() && trade.status === "pending";
     const offered = trade.offered_player_ids.map(id => state.players.find(p=>p.id===id)?.name || id).join(", ");
     const requested = trade.requested_player_ids.map(id => state.players.find(p=>p.id===id)?.name || id).join(", ");
-    return '<div class="trade-item"><b>'+esc(from?.name)+' ↔ '+esc(to?.name)+'</b><p>Offer: '+esc(offered || "—")+' · Request: '+esc(requested || "—")+'</p><small>'+esc(trade.status.toUpperCase())+'</small>'+(canRespond?'<button data-trade="'+trade.id+'" data-accept="true">Accept</button><button data-trade="'+trade.id+'" data-accept="false">Decline</button>':'')+'</div>';
+    return '<div class="trade-item"><b>'+esc(offering?.name)+' ↔ '+esc(receiving?.name)+'</b><p>Offer: '+esc(offered || "—")+' · Request: '+esc(requested || "—")+'</p><small>'+esc(trade.status.toUpperCase())+'</small>'+(incoming?'<button data-trade="'+trade.id+'" data-accept="true">Accept</button><button data-trade="'+trade.id+'" data-accept="false">Decline</button>':'')+'</div>';
   }).join("") || '<p class="hint">No trade proposals yet.</p>';
   $("#trade-inbox").querySelectorAll("[data-trade]").forEach(button => button.addEventListener("click", async () => {
     try {
@@ -126,111 +132,6 @@ function renderTradeDesk() {
     } catch (error) { alert(error.message); }
   }));
 }
-$("#create-room").addEventListener("submit", async event => {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  for (const key of ["team_count","purse","squad_limit","overseas_limit","bid_timer_seconds"]) data[key] = Number(data[key]);
-  data.is_public = data.is_public === "true";
-  manager = data.host;
-  try {
-    const room = await api("/api/auction/rooms","POST",data);
-    showRoom(room);
-    $("#create-message").textContent = "Room created. Share code "+room.code+" with your managers.";
-  } catch (error) { $("#create-message").textContent = error.message; }
-});
-$("#join-room [name=code]").addEventListener("change", async event => {
-  try {
-    const room = await api("/api/auction/rooms/"+event.target.value.trim().toUpperCase());
-    $("#join-team").innerHTML = room.teams.filter(team => team.owner === "AI Franchise").map(team => '<option value="'+team.id+'">'+esc(team.name)+'</option>').join("") || '<option value="">No franchises available</option>';
-  } catch (error) { $("#join-message").textContent = error.message; }
-});
-$("#join-room").addEventListener("submit", async event => {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  roomCode = data.code.trim().toUpperCase(); manager = data.participant.trim();
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/join","POST",{participant:manager,team_id:data.team_id})); }
-  catch (error) { $("#join-message").textContent = error.message; }
-});
-$("#start-auction").addEventListener("click", async () => {
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/start?host="+encodeURIComponent(manager),"POST",{})); }
-  catch (error) { setMessage(error.message); }
-});
-$("#place-bid").addEventListener("click", async () => {
-  try {
-    const amount = Number($("#bid-amount").value);
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter a valid bid amount.");
-    showRoom(await api("/api/auction/rooms/"+roomCode+"/bid","POST",{participant:manager,amount}));
-    setMessage("Bid placed. AI franchises will respond automatically.");
-  } catch (error) { setMessage(error.message); }
-});
-$("#advance").addEventListener("click", async () => {
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/advance?host="+encodeURIComponent(manager),"POST",{})); }
-  catch (error) { setMessage(error.message); }
-});
-$("#skip-player").addEventListener("click", async () => {
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/skip?host="+encodeURIComponent(manager),"POST",{})); }
-  catch (error) { setMessage(error.message); }
-});
-$("#pass-vote").addEventListener("click", async () => {
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/pass","POST",{participant:manager,text:"pass"})); }
-  catch (error) { setMessage(error.message); }
-});
-$("#pause-auction").addEventListener("click", async () => {
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/pause?host="+encodeURIComponent(manager),"POST",{})); }
-  catch (error) { setMessage(error.message); }
-});
-$("#resume-auction").addEventListener("click", async () => {
-  try { showRoom(await api("/api/auction/rooms/"+roomCode+"/resume?host="+encodeURIComponent(manager),"POST",{})); }
-  catch (error) { setMessage(error.message); }
-});
-$("#chat-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const text = $("#chat-input").value.trim(); if (!text) return;
-  try {
-    showRoom(await api("/api/auction/rooms/"+roomCode+"/chat","POST",{participant:manager,text}));
-    $("#chat-input").value = "";
-  } catch (error) { setMessage(error.message); }
-});
-$("#trade-target").addEventListener("change", () => renderTradeDesk());
-$("#propose-trade").addEventListener("click", async () => {
-  try {
-    const targetTeamId = $("#trade-target").value;
-    const offerPlayerIds = [...$("#trade-offer").selectedOptions].map(option => option.value);
-    const requestPlayerIds = [...$("#trade-request").selectedOptions].map(option => option.value);
-    const updated = await api("/api/auction/rooms/"+roomCode+"/trades","POST",{participant:manager,target_team_id:targetTeamId,offer_player_ids:offerPlayerIds,request_player_ids:requestPlayerIds});
-    renderRoom(updated);
-    setMessage("Trade proposal sent.");
-  } catch (error) { setMessage(error.message); }
-});
-$("#export-results").addEventListener("click", async () => {
-  try {
-    const data = await api("/api/auction/rooms/"+roomCode+"/export");
-    const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-    const url = URL.createObjectURL(blob); const anchor = document.createElement("a");
-    anchor.href = url; anchor.download = "stumpscore-auction-"+roomCode+".json"; anchor.click(); URL.revokeObjectURL(url);
-  } catch (error) { alert(error.message); }
-});
-$("#poster-export").addEventListener("click", () => {
-  const team = myTeam() || state.teams.slice().sort((a,b)=>b.squad.length-a.squad.length)[0];
-  if (!team) return;
-  const canvas = document.createElement("canvas"); canvas.width = 1400; canvas.height = 1800;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#081b15"; ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.fillStyle = "#d9b66f"; ctx.font = "700 38px Arial"; ctx.fillText("STUMPSCORE · AUCTION ARENA",90,110);
-  ctx.fillStyle = "#ffffff"; ctx.font = "800 76px Arial"; ctx.fillText(team.name,90,235);
-  ctx.fillStyle = "#d9b66f"; ctx.font = "600 32px Arial"; ctx.fillText("FINAL SQUAD",90,310);
-  ctx.fillStyle = "#ffffff"; ctx.font = "500 28px Arial";
-  let y=390;
-  team.squad.forEach((id,index)=>{const player=state.players.find(p=>p.id===id);if(!player)return;ctx.fillText(String(index+1).padStart(2,"0")+"   "+player.name+"  ·  "+player.role,100,y);y+=58;});
-  ctx.fillStyle = "#d9b66f"; ctx.font = "600 30px Arial";
-  ctx.fillText("PURSE LEFT  "+money(team.purse)+"     OVERSEAS  "+team.overseas_count,90,1680);
-  const anchor=document.createElement("a");anchor.download="stumpscore-squad-"+team.short_name+".png";anchor.href=canvas.toDataURL("image/png");anchor.click();
-});
-$("#copy-code").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(roomCode); $("#copy-code").textContent = "Copied ✓"; }
-  catch { setMessage("Room code: "+roomCode); }
-});
-$("#new-auction").addEventListener("click", () => location.reload());
 async function loadRooms() {
   try {
     const rooms = await api("/api/auction/rooms");
