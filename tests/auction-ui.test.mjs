@@ -294,3 +294,11 @@ test("custom and historical IPL auctions use real franchise names, never fiction
   assert.match(rules, /Royal Challengers Bangalore/);
   assert.match(rules, /Royal Challengers Bengaluru/);
 });
+
+
+test("identical in-flight POST actions are deduplicated to prevent double-click bids", () => {
+  assert.match(js, /const pendingMutations = new Map\(\)/);
+  assert.match(js, /pendingMutations\.has\(key\)/);
+  assert.match(js, /pendingMutations\.set\(key, request\)/);
+  assert.match(js, /pendingMutations\.delete\(key\)/);
+});
