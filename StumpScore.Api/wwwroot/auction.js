@@ -268,6 +268,22 @@ async function loadIplHistory() {
       const teamRows = teamSpending.map(team => '<tr><td><b>'+esc(team.team)+'</b></td><td>'+team.players_bought+'</td><td>'+esc(formatProfileMoney(p,Number(team.spent_units)))+'</td><td>'+esc(team.top_buy)+'</td><td>'+esc(formatProfileMoney(p,Number(team.top_buy_price_units)))+'</td></tr>').join("");
       table.innerHTML = '<h3>Franchise spending and leading buys</h3><div class="history-table-scroll"><table><thead><tr><th>Franchise</th><th>Players bought</th><th>Total spend</th><th>Highest-priced buy</th><th>Price</th></tr></thead><tbody>'+teamRows+'</tbody></table></div>';
     }
+    if (Number(season) < 2018) {
+      const archiveLink = p.historical_archive_url ? ' <a href="'+esc(p.historical_archive_url)+'" target="_blank" rel="noopener">Open source archive ↗</a>' : "";
+      table.insertAdjacentHTML("beforeend", '<p class="hint">Loading the published player-by-player sale ledger…</p>');
+      try {
+        const archive = await api("/api/auction/ipl/history/" + season + "/sales");
+        if (!archive.available || !archive.sales?.length) {
+          table.insertAdjacentHTML("beforeend", '<p class="hint">'+esc(archive.note || "The source sale ledger is temporarily unavailable.")+archiveLink+'</p>');
+          return;
+        }
+        const salesRows = archive.sales.map(item => '<tr><td><b>'+esc(item.player)+'</b></td><td>'+esc(item.franchise)+'</td><td>'+esc(item.base_price || "Not published")+'</td><td><b>'+esc(item.sold_price)+'</b></td></tr>').join("");
+        table.insertAdjacentHTML("beforeend", '<h3>Published player-by-player auction sales</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Base price</th><th>Winning price</th></tr></thead><tbody>'+salesRows+'</tbody></table></div><p class="hint">Loaded '+archive.sales.length+' published sales from Fine Leg XI. This is the sale ledger, not a timestamped bid-by-bid transcript. Unsold shortlist entries and retention/trade contracts are separate records and are not inferred from missing sales. '+archiveLink+'</p>');
+      } catch (archiveError) {
+        table.insertAdjacentHTML("beforeend", '<p class="hint">Player-level archive could not be loaded: '+esc(archiveError.message)+archiveLink+'</p>');
+      }
+      return;
+    }
     if (!result.available) {
       const archiveLink = p.historical_archive_url ? ' <a href="'+esc(p.historical_archive_url)+'" target="_blank" rel="noopener">Open the full sale-by-sale archive ↗</a>' : "";
       table.insertAdjacentHTML("beforeend", '<p class="hint">'+esc(result.note)+' Historical record-buy information is shown above.'+archiveLink+'</p>');
