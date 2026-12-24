@@ -1,9 +1,11 @@
 const $ = selector => document.querySelector(selector);
-let state = null, roomCode = null, manager = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0;
+let state = null, roomCode = null, manager = "", participantToken = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const money = value => "₹" + Number(value || 0).toLocaleString("en-IN") + "L";
 async function api(path, method = "GET", body) {
-  const response = await fetch(path, { method, headers: body ? {"Content-Type":"application/json"} : {}, body: body ? JSON.stringify(body) : undefined });
+  const headers = body ? {"Content-Type":"application/json"} : {};
+  if (participantToken) headers["X-Auction-Participant-Token"] = participantToken;
+  const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || data.title || "Request failed");
   return data;
@@ -33,14 +35,17 @@ function showRoom(next) {
   $("#setup").classList.add("hidden");
   $("#arena").classList.remove("hidden");
   renderRoom(next);
-  connectHub();
+  if (participantToken) connectHub();
 }
 function connectHub() {
   if (connectedRoom === roomCode && hub) return;
   if (hub) { const old = hub; hub = null; old.stop().catch(() => {}); }
   connectedRoom = roomCode;
   if (!window.signalR) { setMessage("Live connection library did not load. Refresh to reconnect."); return; }
-  hub = new signalR.HubConnectionBuilder().withUrl("/hubs/auction?room=" + encodeURIComponent(roomCode)).withAutomaticReconnect().build();
+  if (!participantToken) return;
+  hub = new signalR.HubConnectionBuilder().withUrl("/hubs/auction?room=" + encodeURIComponent(roomCode), {
+    accessTokenFactory: () => participantToken
+  }).withAutomaticReconnect().build();
   hub.on("AuctionUpdated", next => { if (next.code === roomCode) renderRoom(next); });
   hub.onreconnected(() => { syncServerClock(); api("/api/auction/rooms/" + roomCode).then(renderRoom).catch(() => {}); });
   hub.start().then(syncServerClock).catch(() => setMessage("Live updates are reconnecting. You can still refresh the room."));
@@ -171,6 +176,12 @@ async function loadRoomFromQuery() {
   if (!code) return;
   $("#join-room [name=code]").value = code.toUpperCase();
   try {
+    const saved = sessionStorage.getItem("stumpscore:auction:"+code.toUpperCase());
+    if (saved) {
+      const session = JSON.parse(saved);
+      participantToken = session.token || "";
+      manager = session.manager || "";
+    }
     const room = await api("/api/auction/rooms/"+code.toUpperCase());
     $("#join-team").innerHTML = room.teams.filter(team => team.owner === "AI Franchise").map(team => '<option value="'+team.id+'">'+esc(team.name)+'</option>').join("") || '<option value="">No franchises available</option>';
     if (room.status === "lobby") {
@@ -225,8 +236,10 @@ $("#create-room").addEventListener("submit", async event => {
     message.textContent="Creating your auction room…";
     const created=await api("/api/auction/rooms","POST",payload);
     manager=host;
-    message.textContent="Room created. Your manager access is ready.";
-    showRoom(created);
+    participantToken=created.participant_token;
+    sessionStorage.setItem("stumpscore:auction:"+created.state.code,JSON.stringify({token:participantToken,manager}));
+    message.textContent="Room created. Your private manager session is ready for this browser tab.";
+    showRoom(created.state);
   } catch(error) { message.textContent=error.message; }
 });
 $("#join-room").addEventListener("submit", async event => {
@@ -239,8 +252,10 @@ $("#join-room").addEventListener("submit", async event => {
     $("#join-message").textContent="Joining auction room…";
     const joined=await api("/api/auction/rooms/"+code+"/join","POST",{participant,teamId});
     manager=participant;
-    $("#join-message").textContent="Joined successfully. Welcome to the auction.";
-    showRoom(joined);
+    participantToken=joined.participant_token;
+    sessionStorage.setItem("stumpscore:auction:"+joined.state.code,JSON.stringify({token:participantToken,manager}));
+    $("#join-message").textContent="Joined successfully. Your private manager session is active in this tab.";
+    showRoom(joined.state);
   } catch(error) { $("#join-message").textContent=error.message; }
 });
 $("#start-auction").addEventListener("click", async () => {
@@ -330,7 +345,7 @@ $("#copy-code").addEventListener("click", async () => {
 });
 $("#new-auction").addEventListener("click", () => {
   if(hub) hub.stop().catch(()=>{});
-  state=null; roomCode=null; manager=""; connectedRoom=null; hub=null;
+  state=null; roomCode=null; manager=""; participantToken=""; connectedRoom=null; hub=null;
   $("#arena").classList.add("hidden"); $("#setup").classList.remove("hidden");
   $("#create-message").textContent="Room codes are generated automatically.";
 });
