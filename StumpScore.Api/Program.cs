@@ -513,7 +513,20 @@ public sealed class SportmonksStartupProbe(
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(stoppingToken));
             var count = document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
                 ? data.GetArrayLength() : 0;
-            logger.LogInformation("Sportmonks startup probe succeeded. Provider reachable; live matches returned: {LiveMatchCount}.", count);
+            var day = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            var fixturePath = "fixtures?filter[starts_between]=" + Uri.EscapeDataString(day + "," + day)
+                + "&api_token=" + Uri.EscapeDataString(token);
+            using var fixtureResponse = await client.GetAsync(fixturePath, stoppingToken);
+            var fixtureCount = 0;
+            if (fixtureResponse.IsSuccessStatusCode)
+            {
+                using var fixtureDocument = JsonDocument.Parse(await fixtureResponse.Content.ReadAsStringAsync(stoppingToken));
+                fixtureCount = fixtureDocument.RootElement.TryGetProperty("data", out var fixtures)
+                    && fixtures.ValueKind == JsonValueKind.Array ? fixtures.GetArrayLength() : 0;
+            }
+            logger.LogInformation(
+                "Sportmonks startup probe succeeded. Provider reachable; live matches returned: {LiveMatchCount}; fixtures today ({Date}): {FixtureCount}.",
+                count, day, fixtureCount);
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
