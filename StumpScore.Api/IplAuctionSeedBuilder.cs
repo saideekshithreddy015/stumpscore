@@ -102,8 +102,9 @@ public static class IplAuctionSeedBuilder
 
             providerByName.TryGetValue(Normalize(name), out var provider);
             previousRows.TryGetValue(Text(row, "player_id"), out var previous);
+            var role = !string.IsNullOrWhiteSpace(Text(row, "role")) ? Role(row) : Role(source);
             var player = new AuctionPlayer(stableId, name, country,
-                Role(source), basePrice, Text(row, "batting_hand", Text(source, "batting_hand", "right")),
+                role, basePrice, Text(row, "batting_hand", Text(source, "batting_hand", "right")),
                 Text(row, "bowling_style", Text(source, "bowling_style")),
                 GameRating(source, previous.ValueKind == JsonValueKind.Undefined ? null : previous),
                 provider?.ImagePath, provider?.ProviderId);
