@@ -61,7 +61,7 @@ Room access uses a server-generated 256-bit participant token. Only its SHA-256 
 
 ## Local match scoring security
 
-Creating a local match returns a one-time scoring token. Only that browser session can submit deliveries; other viewers can still open a read-only scorecard and receive live updates. The scoring token is hashed in the database and expires after 30 days. If the creating browser session is lost, create a new match to regain scoring access.
+Creating a local match returns a one-time scoring token. Only that browser session can submit deliveries; other viewers can still open a read-only scorecard and receive live updates. The scoring token is hashed in the database and expires after 30 days. If the creating browser session is lost, create a new match to regain scoring access. Matches created before scoring-token enforcement remain read-only.
 
 The current local scorer is an MVP first-innings scorebook. It does not yet provide full player registration, ball-by-ball dismissal types, batting/bowling cards, innings two/target management or tournament administration.
 
