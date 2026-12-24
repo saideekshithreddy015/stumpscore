@@ -254,7 +254,7 @@ public static partial class AuctionModule
             if (catalog.Players.Count < squadLimit)
                 return Results.Problem(catalog.Error ?? $"The real-player catalogue currently has only {catalog.Players.Count} eligible records; at least {squadLimit} are required. No fictional players will be inserted.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var code = NewCode();
-            var teams = FranchiseNames.Take(teamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", purse, [], 0)).ToList();
+            var teams = IplAuctionHistory.TeamNames(profile?.Season).Take(teamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", purse, [], 0)).ToList();
             var participants = new List<string> { request.Host.Trim() };
             var auctionPlayers = catalog.Players.Select(player => player with { BasePrice = currency == "USD" ? (player.Rating >= 90 ? 450m : player.Rating >= 80 ? 200m : 50m) : player.BasePrice }).OrderBy(_ => Random.Shared.Next()).Take(400).ToList();
             var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, auctionPlayers, [], [], [], participants, null, null)
