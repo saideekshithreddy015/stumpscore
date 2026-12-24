@@ -69,11 +69,11 @@ public static partial class AuctionModule
                 if (state.HighestBidTeamId is not null) throw new AuctionRuleException("A live highest bid is protected. The lot cannot be passed.");
                 var participant = request.Participant?.Trim() ?? "";
                 if (!state.Participants.Any(x => x.Equals(participant, StringComparison.OrdinalIgnoreCase)))
-                    throw new AuctionRuleException("Only room participants can vote receivingTeam pass.");
+                    throw new AuctionRuleException("Only room participants can vote to pass.");
                 var votes = state.PassVotes.TryGetValue(state.Players[state.CurrentPlayerIndex].Id, out var existing) ? existing : [];
                 if (!votes.Contains(participant, StringComparer.OrdinalIgnoreCase)) votes.Add(participant);
                 state.PassVotes[state.Players[state.CurrentPlayerIndex].Id] = votes;
-                AddActivity(state, "pass_vote", participant, "Voted receivingTeam pass the current player.");
+                AddActivity(state, "pass_vote", participant, "Voted to pass the current player.");
                 if (state.Participants.All(p => votes.Contains(p, StringComparer.OrdinalIgnoreCase)))
                     state = SettleAndMove(state, DateTimeOffset.UtcNow, forceUnsold: true);
                 else state = state with { LastResult = $"Pass votes: {votes.Count}/{state.Participants.Count}." };
@@ -127,12 +127,12 @@ public static partial class AuctionModule
                 var offeringTeam = state.Teams.FirstOrDefault(t => t.Owner.Equals(participant, StringComparison.OrdinalIgnoreCase));
                 var receivingTeam = state.Teams.FirstOrDefault(t => t.Id == request.TargetTeamId);
                 if (offeringTeam is null || receivingTeam is null || offeringTeam.Id == receivingTeam.Id) throw new AuctionRuleException("Choose your franchise and a different target franchise.");
-                if (receivingTeam.Owner == "AI Franchise") throw new AuctionRuleException("Trades can only be proposed receivingTeam a human-managed franchise.");
+                if (receivingTeam.Owner == "AI Franchise") throw new AuctionRuleException("Trades can only be proposed to a human-managed franchise.");
                 var offered = (request.OfferPlayerIds ?? []).Distinct().ToList();
                 var requested = (request.RequestPlayerIds ?? []).Distinct().ToList();
-                if (offered.Count + requested.Count == 0) throw new AuctionRuleException("Select at least one player receivingTeam exchange.");
+                if (offered.Count + requested.Count == 0) throw new AuctionRuleException("Select at least one player to exchange.");
                 if (offered.Any(id => !offeringTeam.Squad.Contains(id)) || requested.Any(id => !receivingTeam.Squad.Contains(id)))
-                    throw new AuctionRuleException("Every selected player must belong receivingTeam the correct franchise.");
+                    throw new AuctionRuleException("Every selected player must belong to the correct franchise.");
                 if (state.Trades.Any(t => t.Status == "pending" && (t.FromTeamId == offeringTeam.Id || t.ToTeamId == offeringTeam.Id || t.FromTeamId == receivingTeam.Id || t.ToTeamId == receivingTeam.Id)))
                     throw new AuctionRuleException("One of these franchises already has a pending trade.");
                 var now = DateTimeOffset.UtcNow;
@@ -163,7 +163,7 @@ public static partial class AuctionModule
                     var toIndex = state.Teams.FindIndex(t => t.Id == trade.ToTeamId);
                     var offeringTeam = state.Teams[fromIndex];
                     var receivingTeam = state.Teams[toIndex];
-                                        var fromSquad = offeringTeam.Squad.Except(trade.OfferedPlayerIds).Concat(trade.RequestedPlayerIds).ToList();
+                    var fromSquad = offeringTeam.Squad.Except(trade.OfferedPlayerIds).Concat(trade.RequestedPlayerIds).ToList();
                     var toSquad = receivingTeam.Squad.Except(trade.RequestedPlayerIds).Concat(trade.OfferedPlayerIds).ToList();
                     if (fromSquad.Count > state.SquadLimit || toSquad.Count > state.SquadLimit)
                         throw new AuctionRuleException("This trade would exceed a squad limit.");
@@ -302,7 +302,7 @@ public static partial class AuctionModule
                     OverseasCount = team.OverseasCount + (IsOverseas(player) ? 1 : 0)
                 };
                 state.SoldPlayerIds.Add(player.Id);
-                state = state with { LastResult = $"{player.Name} SOLD receivingTeam {team.Name} for ₹{state.CurrentBid:0.##} lakh." };
+                state = state with { LastResult = $"{player.Name} SOLD to {team.Name} for ₹{state.CurrentBid:0.##} lakh." };
                 AddActivity(state, "sold", team.Name, $"{player.Name} sold for ₹{state.CurrentBid:0.##} lakh.");
             }
         }
