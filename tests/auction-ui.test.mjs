@@ -69,7 +69,7 @@ test("auction player pool is sourced from real Sportmonks records, never generat
   assert.match(catalog, /country_id/);
   assert.match(module, /AuctionPlayerCatalog\.GetAsync/);
   assert.doesNotMatch(module, /sim\d\{3\}|firstNames|surnames/);
-  assert.match(html, /Historical 2018–2027 replays use recorded IPL auction buys and retained squads/);
+  assert.match(html, /Historical IPL auctions require a complete, verified season-specific player pool and retained-franchise snapshot/);
   assert.match(js, /playerPortrait/);
   assert.match(js, /cdn\.sportmonks\.com/);
 });
@@ -163,8 +163,8 @@ test("historical IPL Right-to-Match is team-bound, token-protected and time-limi
   assert.match(module, /state\.RtmWindowOpen/);
   assert.match(advanced, /SettleOrOpenRtm/);
   assert.match(advanced, /AddSeconds\(8\)/);
-  assert.match(seed, /RtmTeamId/);
-  assert.match(seed, /RtmRemaining = rtmRemaining/);
+  assert.match(seed, /team_name/);
+  assert.match(seed, /RtmRemaining = rtm/);
   assert.match(js, /exercise-rtm/);
   assert.match(js, /state\.rtm_window_open/);
 });
