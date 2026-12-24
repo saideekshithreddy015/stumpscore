@@ -264,7 +264,7 @@ async function loadIplHistory() {
     const shortlistFacts = p.official_shortlist_count == null ? "" : " · Official shortlist: " + p.official_shortlist_count + " players (" + p.official_shortlist_indian_count + " Indian, " + p.official_shortlist_overseas_count + " overseas, " + p.official_shortlist_associate_count + " Associate). Reserve-price bands: " + Object.entries(p.reserve_price_bands || {}).map(([price,count]) => formatProfileMoney(p,Number(price)) + " × " + count).join(", ") + (p.official_auction_list_url ? ' · <a href="' + esc(p.official_auction_list_url) + '" target="_blank" rel="noopener">Official auction shortlist PDF</a>' : "");
     summary.insertAdjacentHTML("beforeend",'<div class="history-note">'+esc(p.season+" · "+(p.auction_date || "Date not recorded")+" · "+(p.venue || "Venue not recorded"))+' · Total auction spend: '+esc(totalSpent)+esc(retentionFacts)+shortlistFacts+'. '+esc(p.rules_note)+'</div>');
     const teamSpending = p.team_spending || [];
-    if (teamSpending.length) {
+    if (teamSpending.length && Number(season) >= 2018) {
       const teamRows = teamSpending.map(team => '<tr><td><b>'+esc(team.team)+'</b></td><td>'+team.players_bought+'</td><td>'+esc(formatProfileMoney(p,Number(team.spent_units)))+'</td><td>'+esc(team.top_buy)+'</td><td>'+esc(formatProfileMoney(p,Number(team.top_buy_price_units)))+'</td></tr>').join("");
       table.innerHTML = '<h3>Franchise spending and leading buys</h3><div class="history-table-scroll"><table><thead><tr><th>Franchise</th><th>Players bought</th><th>Total spend</th><th>Highest-priced buy</th><th>Price</th></tr></thead><tbody>'+teamRows+'</tbody></table></div>';
     }
@@ -277,6 +277,19 @@ async function loadIplHistory() {
           table.insertAdjacentHTML("beforeend", '<p class="hint">'+esc(archive.note || "The source sale ledger is temporarily unavailable.")+archiveLink+'</p>');
           return;
         }
+        const spendByFranchise = new Map();
+        for (const sale of archive.sales) {
+          const key = sale.franchise;
+          if (!spendByFranchise.has(key)) spendByFranchise.set(key, {count:0, spent:0, topBuy:"—", topPrice:-1});
+          const entry = spendByFranchise.get(key);
+          const amount = Number(sale.sold_units || 0);
+          entry.count++;
+          entry.spent += amount;
+          if (amount > entry.topPrice) { entry.topPrice = amount; entry.topBuy = sale.player; }
+        }
+        const derivedSpendRows = [...spendByFranchise.entries()].sort((a,b)=>b[1].spent-a[1].spent)
+          .map(([team,entry])=>'<tr><td><b>'+esc(team)+'</b></td><td>'+entry.count+'</td><td>'+esc(formatProfileMoney(p,entry.spent))+'</td><td>'+esc(entry.topBuy)+'</td><td>'+esc(entry.topPrice < 0 ? "—" : formatProfileMoney(p,entry.topPrice))+'</td></tr>').join("");
+        if (derivedSpendRows) table.insertAdjacentHTML("beforeend", '<h3>Franchise spending calculated from published sale rows</h3><div class="history-table-scroll"><table><thead><tr><th>Franchise</th><th>Players bought</th><th>Total spend</th><th>Highest-priced buy</th><th>Price</th></tr></thead><tbody>'+derivedSpendRows+'</tbody></table></div>');
         const salesRows = archive.sales.map(item => '<tr><td><b>'+esc(item.player)+'</b></td><td>'+esc(item.franchise)+'</td><td>'+esc(item.base_price || "Not published")+'</td><td><b>'+esc(item.sold_price)+'</b></td></tr>').join("");
         const countNote = p.players_sold != null && Number(p.players_sold) !== archive.sales.length
           ? ' Source-count discrepancy: the season profile records '+p.players_sold+' sold players while this archive lists '+archive.sales.length+'. Both values are shown without silently changing either source.'
