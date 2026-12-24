@@ -28,7 +28,11 @@ The original StumpScore Auction Arena is available at `/auction.html` and is bui
 
 ### Auction features
 
-- Randomized 300-player fictional simulation pool with player role, nationality, batting/bowling style, base price and rating.
+- Worldwide real-player catalogue loaded from Sportmonks, including player identity, country, role, batting/bowling styles and provider photos where available.
+- IPL historical season selector covering 2008–2027 with season-specific franchise eras, team counts, squad limits, overseas quotas, purse values and native USD/INR display.
+- Historical 2018–2027 replays load real sold-player lots and the recorded retained/carried/drafted/traded squads. Franchise-specific pre-auction purses are applied; official 2025–2027 RTM-card balances are included.
+- Eligible 2018 and 2025 historical players can trigger an 8-second Right-to-Match window. Human franchise managers can match through a token-protected action; AI franchises may exercise eligible RTM cards.
+- Historical archive exposes sold-player bid histories, winning franchise, sale price, RTM result, contract/acquisition type and season performance where the source provides it.
 - Live bidding with server-side bid validation, bid increments and deadlines.
 - AI franchise bidding and automatic lot settlement.
 - SignalR room updates, reconnect refresh and server-clock synchronization.
@@ -44,9 +48,18 @@ Auction state is stored separately from local match data. Local development defa
 
 The AI Scout is optional. To enable it, configure `GROQ_API_KEY` as a server-side environment secret. You may optionally set `GROQ_MODEL`; the default model identifier is configured by the application. Never expose provider keys in frontend code or commit them to Git.
 
-### Important data note
+### Historical data coverage and attribution
 
-The auction pool is generated fictional simulation data, not an official IPL/league player registry, current roster, verified performance database or real-world valuation source. Real-player pools and player photographs require a separately licensed, maintained data source. Squad ratings are game analysis, not predictions of actual team performance.
+- **2008–2017:** season rules, franchise eras, purse/currency presets and record-buy summaries are included. Complete player-by-player sold/unsold registers and bid histories are not yet integrated for these seasons; their replays use the current real Sportmonks catalogue under the historical season rules.
+- **2018–2027:** the bundled archive includes 621 player identity records, 2,237 player-season contract/performance rows and 1,944 franchise bidding rows. The source bidding file covers sold players, not every unsold player on the shortlist. Retained/carried/drafted/traded players are preloaded for the season; sold-player records form the auction lots.
+- **Reserve prices:** official base prices are present in the source for 2027. For 2018–2026, the dataset does not provide base prices, so the replay uses a clearly labelled ₹20 lakh StumpScore game base. Early USD-era replays use simulation reserve tiers. These are not represented as official historical reserve prices.
+- **Scout ratings:** for 2019–2027, the game scout score can use prior-season IPL statistics where available; missing prior-season stats receive a neutral game score. It is not an official player rating.
+- **Live player pool:** Sportmonks player availability and photos depend on the connected subscription and provider catalogue. The application refuses to create an auction with fictional fallback players when the live catalogue is unavailable.
+- **Historical replays are StumpScore simulations**, not official IPL events or exact reproductions of every administrative exception.
+
+The historical player dataset is adapted from **iplt20players.com (2026), IPL auction dataset 2018–2027, version 1**, under CC BY 4.0. See [IPL-AUCTION-DATA-ATTRIBUTION.md](../IPL-AUCTION-DATA-ATTRIBUTION.md) and [IPL-AUCTION-HISTORY-SOURCES.md](../IPL-AUCTION-HISTORY-SOURCES.md) for source links, attribution and coverage limits. Cricsheet-derived performance metrics retain Cricsheet ODC-BY attribution.
+
+Auction valuations and AI squad verdicts are game mechanics, not official player valuations, official team rankings or predictions of actual team performance.
 
 ### Local auction testing
 
