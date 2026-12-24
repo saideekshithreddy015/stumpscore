@@ -69,7 +69,7 @@ test("auction player pool is sourced from real Sportmonks records, never generat
   assert.match(catalog, /country_id/);
   assert.match(module, /AuctionPlayerCatalog\.GetAsync/);
   assert.doesNotMatch(module, /sim\d\{3\}|firstNames|surnames/);
-  assert.match(html, /Real player identities, countries, roles and photos are supplied by Sportmonks/);
+  assert.match(html, /Historical 2018–2027 replays use recorded IPL auction buys and retained squads/);
   assert.match(js, /playerPortrait/);
   assert.match(js, /cdn\.sportmonks\.com/);
 });
@@ -126,4 +126,26 @@ test("IPL auction data attribution is present", () => {
   const attribution = readFileSync(new URL("../IPL-AUCTION-DATA-ATTRIBUTION.md", import.meta.url), "utf8");
   assert.match(attribution, /CC BY 4.0/);
   assert.match(attribution, /iplt20players.com/);
+});
+
+
+test("historical replay uses real sold-player lots, pre-auction squads and auction-only progression", () => {
+  const seed = readFileSync(new URL("../StumpScore.Api/IplAuctionSeedBuilder.cs", import.meta.url), "utf8");
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  const advanced = readFileSync(new URL("../StumpScore.Api/AuctionAdvancedModule.cs", import.meta.url), "utf8");
+  assert.match(seed, /"retained" or "carried" or "draft" or "traded"/);
+  assert.match(seed, /root.GetProperty\("bids"\)/);
+  assert.match(seed, /providerByName/);
+  assert.match(module, /AuctionLotCount = auctionLots.Count/);
+  assert.match(module, /IplAuctionSeedBuilder.Build/);
+  assert.match(module, /LotCount\(state\)/);
+  assert.match(advanced, /LotCount\(state\)/);
+});
+
+test("historical franchise purse overrides and retention metadata are included", () => {
+  const rules = readFileSync(new URL("../StumpScore.Api/IplAuctionHistory.cs", import.meta.url), "utf8");
+  assert.match(rules, /TeamPurseUnits/);
+  assert.match(rules, /AvailableAuctionSlots = 66/);
+  assert.match(rules, /CombinedRemainingPurseUnits = 29795/);
+  assert.match(rules, /RetainedPlayersCount = 184/);
 });
