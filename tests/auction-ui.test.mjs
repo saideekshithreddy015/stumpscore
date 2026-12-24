@@ -129,12 +129,14 @@ test("IPL auction data attribution is present", () => {
 });
 
 
-test("historical replay uses real sold-player lots, pre-auction squads and auction-only progression", () => {
+test("historical auction engine requires a complete verified entrant pool and franchise roster", () => {
   const seed = readFileSync(new URL("../StumpScore.Api/IplAuctionSeedBuilder.cs", import.meta.url), "utf8");
   const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
   const advanced = readFileSync(new URL("../StumpScore.Api/AuctionAdvancedModule.cs", import.meta.url), "utf8");
-  assert.match(seed, /"retained" or "carried" or "draft" or "traded"/);
-  assert.match(seed, /root.GetProperty\("bids"\)/);
+  assert.match(seed, /auction_pools/);
+  assert.match(seed, /completeness.*complete/);
+  assert.match(seed, /entrants/);
+  assert.match(seed, /retainedRows/);
   assert.match(seed, /providerByName/);
   assert.match(module, /AuctionLotCount = auctionLots.Count/);
   assert.match(module, /IplAuctionSeedBuilder.Build/);
@@ -175,8 +177,8 @@ test("pre-2018 IPL archive shows sourced franchise spend and links to complete s
   assert.match(rules, /TeamSpending/);
   assert.match(rules, /new\("Deccan Chargers",11,5880,"Andrew Symonds",1350\)/);
   assert.match(rules, /fineleg\.app\/almanack\/auctions\/2017/);
-  assert.match(module, /Rules-only historical simulation/);
-  assert.match(module, /verified historical auction dataset for this season is unavailable/);
+  assert.match(module, /complete, season-specific auction entrant pool and pre-auction franchise roster/);
+  assert.match(module, /will not substitute current players, sold-only records, or players from another season/);
   assert.match(js, /team_spending/);
   assert.match(js, /historical_archive_url/);
 });
@@ -185,7 +187,7 @@ test("pre-2018 IPL archive shows sourced franchise spend and links to complete s
 test("historical IPL archive renders every available sale and contract row, not just a truncated preview", () => {
   assert.match(js, /const rows = result\.sold_players \|\| \[\];/);
   assert.match(js, /const contracts = \(result\.contracts \|\| \[\]\)\.slice\(\)\.sort/);
-  assert.match(js, /Showing all .* recorded sold-player bidding histories/);
+  assert.match(module, /auction_pool_ready = false/);
   assert.match(js, /Showing all \$\{contracts\.length\} available contract/);
 });
 
