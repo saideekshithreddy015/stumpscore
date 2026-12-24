@@ -278,7 +278,10 @@ async function loadIplHistory() {
           return;
         }
         const salesRows = archive.sales.map(item => '<tr><td><b>'+esc(item.player)+'</b></td><td>'+esc(item.franchise)+'</td><td>'+esc(item.base_price || "Not published")+'</td><td><b>'+esc(item.sold_price)+'</b></td></tr>').join("");
-        table.insertAdjacentHTML("beforeend", '<h3>Published player-by-player auction sales</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Base price</th><th>Winning price</th></tr></thead><tbody>'+salesRows+'</tbody></table></div><p class="hint">Loaded '+archive.sales.length+' published sales from Fine Leg XI. This is the sale ledger, not a timestamped bid-by-bid transcript. Unsold shortlist entries and retention/trade contracts are separate records and are not inferred from missing sales. '+archiveLink+'</p>');
+        const countNote = p.players_sold != null && Number(p.players_sold) !== archive.sales.length
+          ? ' Source-count discrepancy: the season profile records '+p.players_sold+' sold players while this archive lists '+archive.sales.length+'. Both values are shown without silently changing either source.'
+          : '';
+        table.insertAdjacentHTML("beforeend", '<h3>Published player-by-player auction sales</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Base price</th><th>Winning price</th></tr></thead><tbody>'+salesRows+'</tbody></table></div><p class="hint">Loaded '+archive.sales.length+' published sales from Fine Leg XI.'+esc(countNote)+' This is the sale ledger, not a timestamped bid-by-bid transcript. Unsold shortlist entries and retention/trade contracts are separate records and are not inferred from missing sales. '+archiveLink+'</p>');
       } catch (archiveError) {
         table.insertAdjacentHTML("beforeend", '<p class="hint">Player-level archive could not be loaded: '+esc(archiveError.message)+archiveLink+'</p>');
       }
