@@ -529,8 +529,7 @@ public static partial class AuctionModule
                         player,
                         winning_franchise = settlement?.Actor,
                         final_price = settlement is null ? null : settlement.Summary[(settlement.Summary.IndexOf(" sold for ", StringComparison.OrdinalIgnoreCase) + 10)..].TrimEnd('.'),
-                        settlement_time = settlement?.At,
-                        bid_history = state.BidHistory.Where(b => b.TeamId == settlement?.Actor || b.TeamName == settlement?.Actor).ToList()
+                        settlement_time = settlement?.At
                     };
                 }).ToList(),
                 unsold_players = state.UnsoldPlayerIds.Select(id => state.Players.FirstOrDefault(p => p.Id == id)).Where(p => p is not null),
