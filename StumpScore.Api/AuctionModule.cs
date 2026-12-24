@@ -226,7 +226,7 @@ public static class AuctionModule
             var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
             if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
             var state = Read(room);
-            return Results.Ok(state.Teams.Select(t => new { team = t.Name, purse_remaining = t.Purse, players = t.Squad.Count, overseas = t.OverseasCount, squad_rating = SquadRating(state, t), verdict = Verdict(state, t) }).OrderByDescending(x => x.squad_rating));
+            return Results.Ok(state.Teams.Select(t => new { team = t.Name, purse_remaining = t.Purse, players = t.Squad.Count, overseas = t.OverseasCount, squad_rating = SquadRating(state, t), player_names = state.Players.Where(p => t.Squad.Contains(p.Id)).Select(p => p.Name).ToList(), verdict = Verdict(state, t) }).OrderByDescending(x => x.squad_rating));
         });
         app.MapHub<AuctionHub>("/hubs/auction");
     }
