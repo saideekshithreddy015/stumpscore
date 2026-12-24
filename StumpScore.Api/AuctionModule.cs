@@ -67,6 +67,7 @@ public sealed record AuctionState(
     public string Currency { get; init; } = "INR";
     public string IplAuctionType { get; init; } = "custom";
     public int AuctionLotCount { get; init; }
+    public int MinimumSquad { get; init; } = 11;
     public bool IsPublic { get; init; } = true;
     public bool AutoFillBots { get; init; } = true;
     public bool IsPaused { get; init; }
@@ -268,7 +269,7 @@ public static partial class AuctionModule
             var allPlayers = seed is null ? auctionLots : auctionLots.Concat(seed.RetainedPlayers).DistinctBy(player => player.Id).ToList();
             var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, allPlayers, [], [], [], participants, null, null)
             {
-                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
+                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, MinimumSquad = profile?.MinSquad ?? (format == "sprint5" ? 5 : 11), IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
             };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
@@ -360,7 +361,7 @@ public static partial class AuctionModule
                 if (request.Amount < minimum) throw new AuctionRuleException(state.Currency == "USD" ? $"Next valid bid is ${minimum:0.##} thousand." : $"Next valid bid is ₹{minimum:0.##} lakh.");
                 if ((request.Amount - minimum) % Increment(minimum, state.Currency) != 0) throw new AuctionRuleException(state.Currency == "USD" ? $"Use valid bid steps of ${Increment(minimum, state.Currency):0.##} thousand." : $"Use valid bid steps of ₹{Increment(minimum, state.Currency):0.##} lakh.");
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
-                var minimumRoster = state.Format == "sprint5" ? 5 : 11;
+                var minimumRoster = state.MinimumSquad > 0 ? state.MinimumSquad : (state.Format == "sprint5" ? 5 : 11);
                 var minimumReserve = Math.Max(0, minimumRoster - (team.Squad.Count + 1)) * 50m;
                 if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException(state.Currency == "USD" ? $"Keep at least ${minimumReserve:0.##} thousand available to complete a {minimumRoster}-player squad." : $"Keep at least ₹{minimumReserve:0.##} lakh available to complete a {minimumRoster}-player squad.");
                 if (team.Squad.Count >= state.SquadLimit) throw new AuctionRuleException("Your squad is full.");
@@ -410,7 +411,7 @@ public static partial class AuctionModule
                 if (state.IsPaused) throw new AuctionRuleException("The auction is paused.");
                 var player = CurrentPlayer(state);
                 var nextBid = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
-                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= nextBid + Math.Max(0, (state.Format == "sprint5" ? 5 : 11) - (t.Squad.Count + 1)) * 50m && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
+                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= nextBid + Math.Max(0, (state.MinimumSquad > 0 ? state.MinimumSquad : (state.Format == "sprint5" ? 5 : 11)) - (t.Squad.Count + 1)) * 50m && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
                 var ai = candidates.FirstOrDefault(t => AiInterest(state, t, player) > 35 && Random.Shared.Next(100) < Math.Clamp(AiInterest(state, t, player), 5, 90));
                 if (ai is null) throw new AuctionRuleException("No AI franchise is willing to bid at this price.");
                 var amount = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
