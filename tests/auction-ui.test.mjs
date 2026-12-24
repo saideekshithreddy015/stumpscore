@@ -56,7 +56,7 @@ test("auction currency is entered and displayed in crore while API values stay i
   assert.match(html, /Your bid \(₹ crore\)/);
   assert.match(js, /Number\(value \|\| 0\) \/ 100/);
   assert.match(js, /purse:Math\.round\(Number\(form\.get\("purse"\) \|\| 120\) \* 100\)/);
-  assert.match(js, /Number\(\$\("#bid-amount"\)\.value\) \* 100/);
+  assert.match(js, /Number\(\$\("#bid-amount"\)\.value\) \* currencyScale\(\)/);
 });
 
 
@@ -118,7 +118,8 @@ test("historical IPL profile uses correct franchise count, currency and purse pr
   assert.match(rules, /new\(2022,"mega","INR",9000,10/);
   assert.match(rules, /new\(2025,"mega","INR",12000,10/);
   assert.match(rules, /new\(2027,"mini","INR",13000,10/);
-  assert.match(rules, /IplAuctionHistory.TeamNames\(profile\?\.Season\)/);
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  assert.match(module, /IplAuctionHistory.TeamNames\(profile\?\.Season\)/);
 });
 
 test("IPL auction data attribution is present", () => {
