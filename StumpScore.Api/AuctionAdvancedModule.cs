@@ -314,7 +314,7 @@ public static partial class AuctionModule
         }
 
         var next = state.CurrentPlayerIndex + 1;
-        if (next >= state.Players.Count)
+        if (next >= LotCount(state))
         {
             var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
             state = state with { Status = "completed", CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, NextAiActionAt = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
