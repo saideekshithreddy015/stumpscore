@@ -32,6 +32,7 @@ function renderRoom(next) {
   $("#live-auction").classList.toggle("hidden", next.status !== "live");
   $("#complete").classList.toggle("hidden", next.status !== "completed");
   if (next.status === "live") renderLive();
+  renderSettlementLedgers(next.status === "completed");
   if (next.status === "completed") renderComplete();
   renderChat();
   renderActivity();
@@ -57,6 +58,26 @@ function connectHub() {
   hub.start().then(syncServerClock).catch(() => setMessage("Live updates are reconnecting. You can still refresh the room."));
 }
 function playerPortrait(player, className = "player-avatar") { const image = typeof player.image_path === "string" && player.image_path.startsWith("https://cdn.sportmonks.com/") ? '<img class="'+className+'" src="'+esc(player.image_path)+'" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<div class="'+className+'">'+esc(player.name.split(" ").map(part => part[0]).slice(0,2).join(""))+'</div>'; return image; }
+function renderSettlementLedgers(finalView = false) {
+  if (!state) return;
+  const soldIds = state.sold_player_ids || [];
+  const unsoldIds = state.unsold_player_ids || [];
+  const events = state.activity || [];
+  const rows = (ids, type) => ids.slice().reverse().map(id => {
+    const player = state.players.find(item => item.id === id);
+    const event = [...events].reverse().find(item => item.type === type && item.summary.toLowerCase().includes((player?.name || id).toLowerCase()));
+    const summary = event?.summary || (type === "sold" ? "Sold — final price recorded in auction activity." : "Passed without a winning bid.");
+    const team = type === "sold" ? (event?.actor || "Winning franchise") : "No winning franchise";
+    return '<div class="settlement-row"><span><b>'+esc(player?.name || id)+'</b><small>'+esc(team)+'</small></span><strong class="'+(type === "sold" ? "sold-price" : "unsold-price")+'">'+esc(summary.replace((player?.name || id)+" ", ""))+'</strong></div>';
+  }).join("") || '<p class="hint">'+(type === "sold" ? "No players sold yet." : "No players unsold yet.")+'</p>';
+  const sold = rows(soldIds, "sold"), unsold = rows(unsoldIds, "unsold");
+  for (const [id,value] of [["sold-ledger",sold],["unsold-ledger",unsold],["final-sold-ledger",sold],["final-unsold-ledger",unsold]]) {
+    const element = document.getElementById(id); if (element) element.innerHTML = value;
+  }
+  for (const [id,value] of [["sold-count",soldIds.length+" SOLD"],["unsold-count",unsoldIds.length+" UNSOLD"],["final-sold-count",soldIds.length+" SOLD"],["final-unsold-count",unsoldIds.length+" UNSOLD"]]) {
+    const element = document.getElementById(id); if (element) element.textContent = value;
+  }
+}
 function renderLive() {
   const player = state.players[state.current_player_index];
   if (!player) return;
