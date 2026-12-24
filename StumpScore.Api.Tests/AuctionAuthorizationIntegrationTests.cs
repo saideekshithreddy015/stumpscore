@@ -31,7 +31,8 @@ public sealed class AuctionAuthorizationIntegrationTests
             isPublic = false,
             autoFillBots = true
         });
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createText = await createResponse.Content.ReadAsStringAsync();
+        Assert.True(createResponse.StatusCode == HttpStatusCode.Created, $"Room creation failed ({(int)createResponse.StatusCode}): {createText}");
         using var created = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
         var state = created.RootElement.GetProperty("state");
         var code = state.GetProperty("code").GetString()!;
