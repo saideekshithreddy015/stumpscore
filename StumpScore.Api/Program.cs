@@ -75,13 +75,13 @@ app.Use(async (context, next) =>
     var path = context.Request.Path.Value ?? "";
     var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
     var protectedAuctionMutation = HttpMethods.IsPost(context.Request.Method)
-        && segments.Length >= 6
+        && segments.Length >= 5
         && segments[0] == "api" && segments[1] == "auction" && segments[2] == "rooms"
-        && segments[4].Length == 12
-        && !(segments.Length == 4 || segments[5].Equals("join", StringComparison.OrdinalIgnoreCase));
+        && segments[3].Length == 12
+        && !segments[4].Equals("join", StringComparison.OrdinalIgnoreCase);
     if (!protectedAuctionMutation) { await next(); return; }
 
-    var code = segments[4].ToUpperInvariant();
+    var code = segments[3].ToUpperInvariant();
     var rawToken = context.Request.Headers.Authorization.ToString();
     if (rawToken.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) rawToken = rawToken[7..].Trim();
     if (string.IsNullOrWhiteSpace(rawToken)) rawToken = context.Request.Headers["X-Auction-Participant-Token"].ToString();
@@ -121,9 +121,9 @@ app.Use(async (context, next) =>
         return;
     }
 
-    var action = segments[5].ToLowerInvariant();
+    var action = segments[4].ToLowerInvariant();
     var hostOnly = action is "start" or "advance" or "skip" or "pause" or "resume" or "finish" or "ai-bid"
-        || (action == "scout-report" && segments.Length > 6 && segments[6] == "ai");
+        || (action == "scout-report" && segments.Length > 5 && segments[5] == "ai");
     if (hostOnly && !access.IsHost)
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
