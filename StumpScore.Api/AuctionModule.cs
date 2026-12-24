@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -156,6 +157,7 @@ public static partial class AuctionModule
         app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host)) return Results.BadRequest(new { detail = "Room name and host name are required." });
+            if (request.Name.Trim().Length > 60 || request.Host.Trim().Length > 32) return Results.BadRequest(new { detail = "Room names are limited to 60 characters and manager names to 32 characters." });
             if (request.Mode is not ("solo" or "multiplayer")) return Results.BadRequest(new { detail = "Mode must be solo or multiplayer." });
             var format = string.IsNullOrWhiteSpace(request.Format) ? "mega" : request.Format.Trim().ToLowerInvariant();
             if (format is not ("mega" or "classic11" or "sprint5"))
@@ -384,7 +386,7 @@ public static partial class AuctionModule
         finally { gate.Release(); }
     }
     private static AuctionState Read(AuctionRoom room) => JsonSerializer.Deserialize<AuctionState>(room.StateJson, Json) ?? throw new InvalidOperationException("Auction room state is invalid.");
-    private static string NewCode() => Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+    private static string NewCode() => Convert.ToHexString(RandomNumberGenerator.GetBytes(6));
     private static AuctionPlayer CurrentPlayer(AuctionState s) => s.Players[s.CurrentPlayerIndex];
     private static bool IsOverseas(AuctionPlayer p) => p.Country != "India";
     private static decimal Increment(decimal bid) => bid < 100 ? 5 : bid < 500 ? 10 : bid < 1000 ? 20 : 25;
