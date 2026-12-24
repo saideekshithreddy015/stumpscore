@@ -164,13 +164,11 @@ public static partial class AuctionModule
         }
 
         app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
-        app.MapGet("/api/auction/ipl/seasons", () => Results.Ok(IplAuctionHistory.All.Select(profile => new
+        app.MapGet("/api/auction/ipl/seasons", () => Results.Ok(IplAuctionHistory.All.Select(profile => profile with
         {
-            profile.Season, profile.AuctionType, profile.Currency, profile.PurseUnits, profile.TeamCount,
-            profile.MinSquad, profile.MaxSquad, profile.OverseasSquadLimit,
-            auction_pool_ready = false,
-            pool_status = "awaiting_verified_season_snapshot",
-            pool_note = "A complete auction entrant list and pre-auction franchise roster are required. No cross-season or sold-only fallback is allowed."
+            AuctionPoolReady = false,
+            PoolStatus = "awaiting_verified_season_snapshot",
+            PoolNote = "A complete auction entrant list and pre-auction franchise roster are required. No cross-season or sold-only fallback is allowed."
         })));
         app.MapGet("/api/auction/ipl/history/{season:int}", async (int season, IWebHostEnvironment env, CancellationToken ct) =>
         {
