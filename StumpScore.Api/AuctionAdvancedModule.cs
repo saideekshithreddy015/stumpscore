@@ -101,6 +101,7 @@ public static partial class AuctionModule
                 {
                     IsPaused = false, PausedAt = null,
                     BidDeadline = state.BidDeadline?.Add(pausedFor),
+                    RtmDeadline = state.RtmDeadline?.Add(pausedFor),
                     NextAiActionAt = now.AddSeconds(Random.Shared.Next(4, 9))
                 };
                 AddActivity(state, "resumed", host, "Resumed the auction clock.");
