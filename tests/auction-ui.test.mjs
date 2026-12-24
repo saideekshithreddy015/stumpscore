@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const js = readFileSync(new URL("../StumpScore.Api/wwwroot/auction.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../StumpScore.Api/wwwroot/auction.html", import.meta.url), "utf8");
 const appJs = readFileSync(new URL("../StumpScore.Api/wwwroot/app.js", import.meta.url), "utf8");
+const auctionApi = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
 
 test("create and join forms have submit handlers", () => {
   assert.match(html, /id="create-room"/);
@@ -241,4 +242,11 @@ test("Auction Arena prioritizes the auction game instead of rendering a sold/uns
   assert.match(html, /id="player-card"/);
   assert.match(js, /loadIplProfiles\(\);/);
   assert.doesNotMatch(js, /loadIplHistory\(\);/);
+});
+
+test("auction export exposes per-player sold and unsold settlement results", () => {
+  assert.match(auctionApi, /sold_players\s*=\s*state\.SoldPlayerIds\.Select/);
+  assert.match(auctionApi, /winning_franchise\s*=\s*settlement\?\.Actor/);
+  assert.match(auctionApi, /final_price\s*=\s*settlement/);
+  assert.match(auctionApi, /unsold_players\s*=\s*state\.UnsoldPlayerIds\.Select/);
 });
