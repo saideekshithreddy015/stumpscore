@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const js = readFileSync(new URL("../StumpScore.Api/wwwroot/auction.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../StumpScore.Api/wwwroot/auction.html", import.meta.url), "utf8");
+const appJs = readFileSync(new URL("../StumpScore.Api/wwwroot/app.js", import.meta.url), "utf8");
 
 test("create and join forms have submit handlers", () => {
   assert.match(html, /id="create-room"/);
@@ -37,7 +38,14 @@ test("AI scout action is wired", () => {
 });
 
 test("local scoring requires a private scoring token", () => {
-  assert.match(js, /scoring_token/);
-  assert.match(js, /X-Scoring-Token/);
-  assert.match(js, /Read-only scorecard/);
+  assert.match(appJs, /scoring_token/);
+  assert.match(appJs, /X-Scoring-Token/);
+  assert.match(appJs, /Read-only scorecard/);
+});
+
+test("auction requests use the API snake-case contract", () => {
+  assert.match(js, /team_count:/);
+  assert.match(js, /team_id:teamId/);
+  assert.match(js, /offer_player_ids:/);
+  assert.match(js, /request_player_ids:/);
 });
