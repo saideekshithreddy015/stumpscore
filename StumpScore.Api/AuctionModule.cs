@@ -577,7 +577,7 @@ public static partial class AuctionModule
     private static string Verdict(AuctionState s, AuctionTeam t)
     {
         var squad = s.Players.Where(p => t.Squad.Contains(p.Id)).ToList();
-        if (squad.Count < 11) return "Needs more players before a balanced XI can be assessed.";
+        if (squad.Count < s.MinimumSquad) return $"Incomplete squad: {squad.Count}/{s.MinimumSquad} players.";
         var batters = squad.Count(p => p.Role == "Batter");
         var keepers = squad.Count(p => p.Role == "Wicketkeeper");
         var allRounders = squad.Count(p => p.Role == "All-rounder");
