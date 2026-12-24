@@ -41,114 +41,94 @@ public static class IplAuctionSeedBuilder
         return Math.Clamp(rating, 45, 96);
     }
 
+    // Only a complete, explicitly verified season snapshot can seed a historical auction.
+    // Sold-player ledgers and modern player catalogues are not eligibility lists.
     public static IplAuctionSeed? Build(
         string webRoot,
         IplAuctionSeasonProfile profile,
-        IReadOnlyList<AuctionPlayer> sportmonksPlayers,
+        IReadOnlyList<AuctionPlayer> realPlayerCatalogue,
         IReadOnlyList<AuctionTeam> emptyTeams)
     {
-        if (profile.Season < 2018) return null;
         var path = Path.Combine(webRoot, "data", "ipl-auction-history.json");
         if (!File.Exists(path)) return null;
 
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var root = document.RootElement;
+        if (!root.TryGetProperty("auction_pools", out var pools) || pools.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var snapshot = pools.EnumerateArray().FirstOrDefault(row => Number(row, "season") == profile.Season);
+        if (snapshot.ValueKind != JsonValueKind.Object ||
+            !bool.TryParse(Text(snapshot, "verified"), out var verified) || !verified ||
+            !Text(snapshot, "completeness").Equals("complete", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (!snapshot.TryGetProperty("entrants", out var entrants) || entrants.ValueKind != JsonValueKind.Array ||
+            !snapshot.TryGetProperty("retained", out var retainedRows) || retainedRows.ValueKind != JsonValueKind.Array)
+            return null;
+
         var playersById = root.GetProperty("players").EnumerateArray()
-            .ToDictionary(x => Text(x, "player_id"), x => x.Clone());
-        var seasonRows = root.GetProperty("seasons").EnumerateArray()
-            .Where(x => Number(x, "season") == profile.Season).Select(x => x.Clone()).ToList();
+            .ToDictionary(row => Text(row, "player_id"), row => row.Clone());
+        var providerByName = realPlayerCatalogue
+            .GroupBy(player => Normalize(player.Name))
+            .ToDictionary(group => group.Key, group => group.First());
         var previousRows = root.GetProperty("seasons").EnumerateArray()
-            .Where(x => Number(x, "season") == profile.Season - 1)
-            .GroupBy(x => Text(x, "player_id"))
-            .ToDictionary(x => x.Key, x => x.First().Clone());
-        var providerByName = sportmonksPlayers
-            .GroupBy(x => Normalize(x.Name))
-            .ToDictionary(x => x.Key, x => x.First());
-        var playerCache = new Dictionary<string, AuctionPlayer>();
+            .Where(row => Number(row, "season") == profile.Season - 1)
+            .GroupBy(row => Text(row, "player_id"))
+            .ToDictionary(group => group.Key, group => group.First().Clone());
+        var cache = new Dictionary<string, AuctionPlayer>();
 
-        AuctionPlayer MakePlayer(string id, decimal? officialBasePrice = null, string? rtmTeamId = null)
+        AuctionPlayer? MakePlayer(JsonElement row)
         {
-            if (playerCache.TryGetValue(id, out var cached))
-                return cached with { BasePrice = officialBasePrice ?? cached.BasePrice, RtmTeamId = rtmTeamId ?? cached.RtmTeamId };
-            if (!playersById.TryGetValue(id, out var source))
-                return new AuctionPlayer("ipl-" + id, "Unknown player", "Unknown", "Batter", officialBasePrice ?? 20m, "right", "", 70, null, int.TryParse(id, out var unknownId) ? unknownId : null);
-
-            var name = Text(source, "name", "Unknown player");
+            var id = Text(row, "player_id");
+            if (!playersById.TryGetValue(id, out var source)) return null;
+            if (cache.TryGetValue(id, out var cached))
+                return cached with { BasePrice = Decimal(row, "base_price_units", cached.BasePrice) };
+            var name = Text(source, "name");
             providerByName.TryGetValue(Normalize(name), out var provider);
             previousRows.TryGetValue(id, out var previous);
-            var player = new AuctionPlayer(
-                "ipl-" + id,
-                name,
-                Text(source, "country", "Unknown"),
-                Role(source),
-                officialBasePrice ?? 20m,
-                Text(source, "batting_hand", "right"),
-                Text(source, "bowling_style"),
-                GameRating(source, previous.ValueKind == JsonValueKind.Undefined ? null : previous),
-                provider?.ImagePath,
-                provider?.ProviderId ?? (int.TryParse(id, out var parsed) ? parsed : null), rtmTeamId);
-            playerCache[id] = player;
+            var player = new AuctionPlayer("ipl-" + id, name, Text(source, "country", "Unknown"),
+                Role(source), Decimal(row, "base_price_units", 20m), Text(source, "batting_hand", "right"),
+                Text(source, "bowling_style"), GameRating(source, previous.ValueKind == JsonValueKind.Undefined ? null : previous),
+                provider?.ImagePath, provider?.ProviderId ?? (int.TryParse(id, out var parsed) ? parsed : null));
+            cache[id] = player;
             return player;
         }
 
-        var seededRows = seasonRows.Where(x => Text(x, "how") is "retained" or "carried" or "draft" or "traded").ToList();
+        var lots = entrants.EnumerateArray().Select(MakePlayer).ToList();
+        if (lots.Count == 0 || lots.Any(player => player is null) ||
+            lots.Select(player => player!.Id).Distinct(StringComparer.Ordinal).Count() != lots.Count)
+            return null;
+
+        var teamsByName = emptyTeams.ToDictionary(team => Normalize(team.Name), team => team);
+        var squadByTeam = emptyTeams.ToDictionary(team => team.Id, _ => new List<AuctionPlayer>());
         var retainedPlayers = new List<AuctionPlayer>();
-        var seededByTeam = emptyTeams.ToDictionary(x => Normalize(x.Name), x => new List<AuctionPlayer>());
-        foreach (var row in seededRows)
+        foreach (var row in retainedRows.EnumerateArray())
         {
-            var id = Text(row, "player_id");
-            if (!playersById.ContainsKey(id)) continue;
-            var player = MakePlayer(id);
+            var player = MakePlayer(row);
             var teamName = Normalize(Text(row, "team_name"));
-            if (!seededByTeam.TryGetValue(teamName, out var squad)) continue;
-            if (squad.All(x => x.Id != player.Id))
-            {
-                squad.Add(player);
-                retainedPlayers.Add(player);
-            }
+            if (player is null || !teamsByName.TryGetValue(teamName, out var team) ||
+                squadByTeam[team.Id].Any(existing => existing.Id == player.Id))
+                return null;
+            squadByTeam[team.Id].Add(player);
+            retainedPlayers.Add(player);
         }
 
         var teams = emptyTeams.Select(team =>
         {
-            var squad = seededByTeam[Normalize(team.Name)];
-            var purse = profile.TeamPurseUnits.TryGetValue(team.Name, out var officialPurse) ? officialPurse : team.Purse;
-            var retainedCount = seededRows.Count(x => Text(x, "how") == "retained" && Normalize(Text(x, "team_name")) == Normalize(team.Name));
-            var rtmRemaining = profile.TeamRtmRemaining.TryGetValue(team.Name, out var officialRtm)
-                ? officialRtm
-                : profile.Season == 2018 ? Math.Clamp(profile.RetentionLimit - retainedCount, 0, profile.RtmLimit) : 0;
+            var squad = squadByTeam[team.Id];
+            var purse = profile.TeamPurseUnits.TryGetValue(team.Name, out var amount) ? amount : team.Purse;
+            var rtm = profile.TeamRtmRemaining.TryGetValue(team.Name, out var rights) ? rights : 0;
             return team with
             {
                 Purse = purse,
-                Squad = squad.Select(x => x.Id).ToList(),
-                OverseasCount = squad.Count(x => x.Country != "India"),
-                RtmRemaining = rtmRemaining
+                Squad = squad.Select(player => player.Id).ToList(),
+                OverseasCount = squad.Count(player => !player.Country.Equals("India", StringComparison.OrdinalIgnoreCase)),
+                RtmRemaining = rtm
             };
         }).ToList();
 
-        var rtmTeamsByPlayer = seasonRows.Where(x => Text(x, "how") == "rtm")
-            .GroupBy(x => Text(x, "player_id"))
-            .ToDictionary(x => x.Key, x => Text(x.First(), "team_name"));
-        var bidRows = root.GetProperty("bids").EnumerateArray()
-            .Where(x => Number(x, "season") == profile.Season)
-            .GroupBy(x => Text(x, "player_id"))
-            .ToList();
-        var lots = new List<AuctionPlayer>();
-        foreach (var group in bidRows)
-        {
-            var first = group.First();
-            var id = Text(first, "player_id");
-            if (!playersById.ContainsKey(id)) continue;
-            decimal? basePrice = null;
-            if (profile.Season == 2027)
-            {
-                var baseLakh = Decimal(first, "base_price_lakh");
-                if (baseLakh > 0) basePrice = baseLakh;
-            }
-            var rtmTeamId = rtmTeamsByPlayer.TryGetValue(id, out var rtmTeamName) ? emptyTeams.FirstOrDefault(team => Normalize(team.Name) == Normalize(rtmTeamName))?.Id : null;
-            lots.Add(MakePlayer(id, basePrice, rtmTeamId));
-        }
-
-        if (lots.Count < 1) return null;
-        return new IplAuctionSeed(lots, retainedPlayers, teams);
+        if (lots.Any(lot => retainedPlayers.Any(retained => retained.Id == lot!.Id))) return null;
+        return new IplAuctionSeed(lots.Select(player => player!).ToList(), retainedPlayers, teams);
     }
 }
