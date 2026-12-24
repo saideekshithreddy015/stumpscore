@@ -58,12 +58,25 @@ public sealed record AuctionChatRequest(string Participant, string Text);
 public sealed record AuctionTradeRequest(string Participant, string TargetTeamId, List<string> OfferPlayerIds, List<string> RequestPlayerIds);
 public sealed record AuctionTradeResponse(string Participant, bool Accept);
 
-public sealed class AuctionHub : Hub
+public sealed class AuctionHub(AuctionDb db) : Hub
 {
     public override async Task OnConnectedAsync()
     {
         var code = Context.GetHttpContext()?.Request.Query["room"].ToString()?.ToUpperInvariant();
-        if (!string.IsNullOrWhiteSpace(code)) await Groups.AddToGroupAsync(Context.ConnectionId, code);
+        if (string.IsNullOrWhiteSpace(code) || code.Length != 12 || code.Any(character => !Uri.IsHexDigit(character)))
+        {
+            Context.Abort();
+            return;
+        }
+
+        var roomExists = await db.Rooms.AsNoTracking().AnyAsync(room => room.Code == code);
+        if (!roomExists)
+        {
+            Context.Abort();
+            return;
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, code);
         await base.OnConnectedAsync();
     }
 }
