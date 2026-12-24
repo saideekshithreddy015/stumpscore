@@ -168,6 +168,8 @@ public static class AuctionModule
                 var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
                 if (request.Amount < minimum) throw new AuctionRuleException($"Next valid bid is {minimum:0.##} lakhs.");
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
+                var minimumReserve = Math.Max(0, 11 - (team.Squad.Count + 1)) * 50m;
+                if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException($"Keep at least ₹{minimumReserve:0.##} lakh available to complete an 11-player squad.");
                 if (team.Squad.Count >= state.SquadLimit) throw new AuctionRuleException("Your squad is full.");
                 if (IsOverseas(player) && team.OverseasCount >= state.OverseasLimit) throw new AuctionRuleException("Your overseas-player quota is full.");
                 state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
@@ -210,9 +212,9 @@ public static class AuctionModule
         {
             return await Mutate(code, db, hub, ct, state =>
             {
-                if (state.Mode != "solo" || state.Status != "live") throw new AuctionRuleException("AI bidding is available in solo mode only.");
+                if (state.Status != "live") throw new AuctionRuleException("AI bidding is available while an auction is live.");
                 var player = CurrentPlayer(state);
-                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Purse >= (state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid)) && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
+                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= (state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid)) && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
                 var ai = candidates.FirstOrDefault(t => AiInterest(state, t, player) > 35 && Random.Shared.Next(100) < Math.Clamp(AiInterest(state, t, player), 5, 90));
                 if (ai is null) throw new AuctionRuleException("No AI franchise is willing to bid at this price.");
                 var amount = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
