@@ -263,3 +263,13 @@ test("host can fast-forward the remaining auction and exports keep bids linked t
   assert.match(auctionApi, /bid\.PlayerId/);
   assert.match(auctionApi, /player = bid\.PlayerId/);
 });
+
+
+test("auction host can select a valid franchise before creating a room", () => {
+  assert.match(html, /name="franchise" id="franchise-choice"/);
+  assert.match(js, /franchise:String\(form\.get\("franchise"\)/);
+  assert.match(js, /function loadFranchiseOptions/);
+  assert.match(auctionApi, /MapGet\("\/api\/auction\/franchises"/);
+  assert.match(auctionApi, /selectedTeamIndex/);
+  assert.match(auctionApi, /request\.Franchise/);
+});
