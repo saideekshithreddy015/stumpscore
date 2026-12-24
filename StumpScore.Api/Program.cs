@@ -39,6 +39,7 @@ builder.Services.AddDbContext<StumpScoreDb>(options =>
         options.UseSqlite($"Data Source={sqlitePath}");
 });
 builder.Services.AddHostedService<AuctionTickerService>();
+builder.Services.AddHostedService<SportmonksStartupProbe>();
 builder.Services.AddSignalR().AddJsonProtocol(options =>
 {
     options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
@@ -477,6 +478,55 @@ public static class ScoreJson
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         PropertyNameCaseInsensitive = true
     };
+}
+
+public sealed class SportmonksStartupProbe(
+    IHttpClientFactory factory,
+    ILogger<SportmonksStartupProbe> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var token = Environment.GetEnvironmentVariable("SPORTMONKS_API_TOKEN");
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            logger.LogWarning("Sportmonks startup probe skipped: provider token is not configured.");
+            return;
+        }
+
+        try
+        {
+            var client = factory.CreateClient("sportmonks");
+            var path = "livescores?api_token=" + Uri.EscapeDataString(token);
+            using var response = await client.GetAsync(path, stoppingToken);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                logger.LogError("Sportmonks startup probe failed: provider rejected the configured token or subscription (HTTP {StatusCode}).", (int)response.StatusCode);
+                return;
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogError("Sportmonks startup probe failed with HTTP {StatusCode}.", (int)response.StatusCode);
+                return;
+            }
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(stoppingToken));
+            var count = document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+                ? data.GetArrayLength() : 0;
+            logger.LogInformation("Sportmonks startup probe succeeded. Provider reachable; live matches returned: {LiveMatchCount}.", count);
+        }
+        catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+        {
+            logger.LogError("Sportmonks startup probe timed out.");
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "Sportmonks startup probe could not reach the provider.");
+        }
+        catch (JsonException ex)
+        {
+            logger.LogError(ex, "Sportmonks startup probe received invalid JSON.");
+        }
+    }
 }
 
 public static class Sportmonks
