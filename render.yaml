@@ -13,5 +13,9 @@ services:
         value: Production
       - key: SPORTMONKS_API_TOKEN
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: AUCTION_DATABASE_URL
+        sync: false
       - key: STUMPSCORE_DB_PATH
         value: /var/data/stumpscore.db
