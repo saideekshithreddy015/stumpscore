@@ -112,7 +112,7 @@ app.Use(async (context, next) =>
     }
 
     var action = segments[5].ToLowerInvariant();
-    var hostOnly = action is "start" or "advance" or "skip" or "pause" or "resume" or "finish"
+    var hostOnly = action is "start" or "advance" or "skip" or "pause" or "resume" or "finish" or "ai-bid"
         || (action == "scout-report" && segments.Length > 6 && segments[6] == "ai");
     if (hostOnly && !access.IsHost)
     {
@@ -141,7 +141,8 @@ app.Use(async (context, next) =>
             var participantProperty = body.RootElement.EnumerateObject()
                 .FirstOrDefault(property => property.Name.Equals("participant", StringComparison.OrdinalIgnoreCase));
             if (participantProperty.Value.ValueKind != JsonValueKind.Undefined
-                && !string.Equals(participantProperty.Value.GetString(), access.Participant, StringComparison.OrdinalIgnoreCase))
+                && (participantProperty.Value.ValueKind != JsonValueKind.String
+                    || !string.Equals(participantProperty.Value.GetString(), access.Participant, StringComparison.OrdinalIgnoreCase)))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { detail = "Participant identity must match the authenticated room token." });
