@@ -239,7 +239,6 @@ public static partial class AuctionModule
             var format = string.IsNullOrWhiteSpace(request.Format) ? "mega" : request.Format.Trim().ToLowerInvariant();
             if (format is not ("mega" or "classic11" or "sprint5"))
                 return Results.UnprocessableEntity(new { detail = "Choose Mega Auction, 11-Classic or 5-Sprint." });
-            var squadLimit = format switch { "classic11" => 11, "sprint5" => 5, _ => request.SquadLimit };
             var profile = request.IplSeason.HasValue ? IplAuctionHistory.Get(request.IplSeason.Value) : null;
             if (request.IplSeason.HasValue && profile is null)
                 return Results.UnprocessableEntity(new { detail = "Choose an IPL season from 2008 to 2027." });
