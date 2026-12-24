@@ -59,6 +59,12 @@ builder.Services.AddHttpClient("sportmonks", client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("StumpScore/2.0");
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
+builder.Services.AddHttpClient("fineleg", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("StumpScore/2.0 (historical IPL auction archive; contact: support@stumpscore.app)");
+    client.DefaultRequestHeaders.Accept.ParseAdd("text/html");
+});
 builder.Services.AddHttpClient("sportmonks-catalog", client =>
 {
     client.BaseAddress = new Uri("https://cricket.sportmonks.com/api/v2.0/");
@@ -361,6 +367,7 @@ app.MapPost("/api/matches/{matchId}/deliveries", async (
 
 app.MapHub<MatchHub>("/hubs/matches");
 AuctionModule.Map(app);
+IplAuctionArchiveModule.Map(app);
 app.MapFallbackToFile("index.html");
 app.Run();
 
