@@ -33,3 +33,9 @@ button:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.4)}
 .scout-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 10px}
 .ai-scout-output{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
 .ai-scout-output .kicker{grid-column:1/-1;color:#d9bd7d}
+
+.auction-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 22px}
+.auction-stats>div{padding:14px 18px;border:1px solid rgba(220,230,220,.1);border-radius:12px;background:rgba(255,255,255,.035)}
+.auction-stats b{display:block;color:#e6c983;font:800 24px Manrope,Arial}
+.auction-stats small{display:block;margin-top:4px;color:#91a397;font-size:10px;font-weight:800;letter-spacing:.12em}
+@media(max-width:520px){.auction-stats{grid-template-columns:repeat(2,1fr)}}
