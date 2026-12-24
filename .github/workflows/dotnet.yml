@@ -27,6 +27,8 @@ jobs:
           node-version: 22
       - name: Check auction JavaScript syntax
         run: node --check StumpScore.Api/wwwroot/auction.js
+      - name: Test Auction Arena UI wiring
+        run: node --test tests/auction-ui.test.mjs
       - name: Restore
         run: dotnet restore StumpScore.Api/StumpScore.Api.csproj
       - name: Build
