@@ -72,6 +72,7 @@ public sealed record AuctionState(
     public string IplAuctionType { get; init; } = "custom";
     public int AuctionLotCount { get; init; }
     public int MinimumSquad { get; init; } = 11;
+    public string? HistoricalRosterNote { get; init; }
     public bool RtmWindowOpen { get; init; }
     public DateTimeOffset? RtmDeadline { get; init; }
     public bool IsPublic { get; init; } = true;
@@ -275,7 +276,7 @@ public static partial class AuctionModule
             var allPlayers = seed is null ? auctionLots : auctionLots.Concat(seed.RetainedPlayers).DistinctBy(player => player.Id).ToList();
             var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, allPlayers, [], [], [], participants, null, null)
             {
-                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, MinimumSquad = profile?.MinSquad ?? (format == "sprint5" ? 5 : 11), IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
+                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, MinimumSquad = profile?.MinSquad ?? (format == "sprint5" ? 5 : 11), HistoricalRosterNote = seed is not null && profile?.RetainedPlayersCount > seed.RetainedPlayers.Count ? $"Historical source loaded {seed.RetainedPlayers.Count} retained/carried contracts; official IPL retention count is {profile.RetainedPlayersCount}. The source does not include every non-playing retained player, so missing players are not invented." : null, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
             };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
