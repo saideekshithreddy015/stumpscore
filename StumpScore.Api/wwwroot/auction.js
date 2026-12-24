@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-let state = null, roomCode = null, manager = "", participantToken = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0;
+let state = null, roomCode = null, manager = "", participantToken = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0, playerPage = 1, playerHasMore = false, playerLoading = false;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const money = value => "₹" + (Number(value || 0) / 100).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr";
 async function api(path, method = "GET", body) {
@@ -159,12 +159,19 @@ async function loadRooms() {
     }));
   } catch { $("#rooms-list").textContent = "Room list unavailable."; }
 }
-async function loadPlayers() {
+async function loadPlayers(append = false) {
+  if (playerLoading) return;
+  playerLoading = true;
+  const moreButton = $("#load-more-players");
+  if (moreButton) moreButton.disabled = true;
   try {
     const params = new URLSearchParams();
     if ($("#player-search").value) params.set("search",$("#player-search").value);
     if ($("#role-filter").value) params.set("role",$("#role-filter").value);
     if ($("#country-filter").value) params.set("country",$("#country-filter").value);
+    const requestedPage = append ? playerPage + 1 : 1;
+    params.set("page",String(requestedPage));
+    params.set("pageSize","60");
     const result = await api("/api/auction/players?"+params.toString());
     const countrySelect = $("#country-filter");
     const selectedCountry = countrySelect.value;
@@ -172,13 +179,25 @@ async function loadPlayers() {
     countrySelect.innerHTML = '<option value="">All countries</option>' + knownCountries.map(country => '<option value="'+esc(country)+'">'+esc(country)+'</option>').join("");
     if (knownCountries.includes(selectedCountry)) countrySelect.value = selectedCountry;
     const source = $("#pool-source");
-    if (source) source.textContent = result.source + " · " + result.total + " players shown";
-    $("#pool-grid").innerHTML = result.players.map(player => '<article class="pool-card">'+playerPortrait(player,"pool-avatar")+'<span class="rating">'+player.rating+'</span><b>'+esc(player.name)+'</b><small>'+esc(player.role)+' · '+esc(player.country)+'</small><div class="price">'+money(player.base_price)+' <small>game base</small></div></article>').join("") || '<p class="hint">No players match these filters.</p>';
-  } catch (error) { $("#pool-grid").textContent = "Real player catalogue unavailable: " + error.message; }
+    if (source) source.textContent = result.source + " · Showing " + Math.min(requestedPage * result.page_size, result.total) + " of " + result.total + " matching players";
+    const cards = result.players.map(player => '<article class="pool-card">'+playerPortrait(player,"pool-avatar")+'<span class="rating">'+player.rating+'</span><b>'+esc(player.name)+'</b><small>'+esc(player.role)+' · '+esc(player.country)+'</small><div class="price">'+money(player.base_price)+' <small>game base</small></div></article>').join("");
+    if (append) $("#pool-grid").insertAdjacentHTML("beforeend",cards);
+    else $("#pool-grid").innerHTML = cards || '<p class="hint">No players match these filters.</p>';
+    playerPage = requestedPage;
+    playerHasMore = !!result.has_more;
+    if (moreButton) moreButton.classList.toggle("hidden",!playerHasMore);
+  } catch (error) {
+    if (!append) $("#pool-grid").textContent = "Real player catalogue unavailable: " + error.message;
+    else setMessage("Could not load the next player page: " + error.message);
+  } finally {
+    playerLoading = false;
+    if (moreButton) moreButton.disabled = !playerHasMore;
+  }
 }
-$("#player-search").addEventListener("input",loadPlayers);
-$("#role-filter").addEventListener("change",loadPlayers);
-$("#country-filter").addEventListener("change",loadPlayers);
+$("#player-search").addEventListener("input",() => loadPlayers(false));
+$("#role-filter").addEventListener("change",() => loadPlayers(false));
+$("#country-filter").addEventListener("change",() => loadPlayers(false));
+$("#load-more-players").addEventListener("click",() => loadPlayers(true));
 async function loadRoomFromQuery() {
   const code = new URLSearchParams(location.search).get("room");
   if (!code) return;
