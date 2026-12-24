@@ -25,7 +25,7 @@ public static class AuctionPlayerCatalog
             if (string.IsNullOrWhiteSpace(token))
                 return new(Array.Empty<AuctionPlayer>(), "Sportmonks Cricket API", "SPORTMONKS_API_TOKEN is not configured. Real players cannot be loaded.");
 
-            var client = factory.CreateClient("sportmonks");
+            var client = factory.CreateClient("sportmonks-catalog");
             using var playersResponse = await client.GetAsync("players?api_token=" + Uri.EscapeDataString(token), ct);
             if (playersResponse.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 return new(Array.Empty<AuctionPlayer>(), "Sportmonks Cricket API", "Sportmonks rejected the configured token or the current subscription does not include the player catalogue.");
