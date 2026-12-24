@@ -164,7 +164,14 @@ public static partial class AuctionModule
         }
 
         app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
-        app.MapGet("/api/auction/ipl/seasons", () => Results.Ok(IplAuctionHistory.All));
+        app.MapGet("/api/auction/ipl/seasons", () => Results.Ok(IplAuctionHistory.All.Select(profile => new
+        {
+            profile.Season, profile.AuctionType, profile.Currency, profile.PurseUnits, profile.TeamCount,
+            profile.MinSquad, profile.MaxSquad, profile.OverseasSquadLimit,
+            auction_pool_ready = false,
+            pool_status = "awaiting_verified_season_snapshot",
+            pool_note = "A complete auction entrant list and pre-auction franchise roster are required. No cross-season or sold-only fallback is allowed."
+        })));
         app.MapGet("/api/auction/ipl/history/{season:int}", async (int season, IWebHostEnvironment env, CancellationToken ct) =>
         {
             var profile = IplAuctionHistory.Get(season);
@@ -269,16 +276,16 @@ public static partial class AuctionModule
             }).ToList();
             var participants = new List<string> { request.Host.Trim() };
             var seed = profile is null ? null : IplAuctionSeedBuilder.Build(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), profile, catalog.Players, teams);
+            if (profile is not null && seed is null)
+                return Results.Problem($"IPL {profile.Season} cannot start yet: its complete, season-specific auction entrant pool and pre-auction franchise roster have not been verified and installed. StumpScore will not substitute current players, sold-only records, or players from another season.", statusCode: StatusCodes.Status503ServiceUnavailable);
             if (seed is not null) teams = seed.Teams;
-            if (profile is not null && profile.Season >= 2018 && seed is null)
-                return Results.Problem("The verified historical auction dataset for this season is unavailable. No generic player pool was substituted.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var auctionLots = seed?.AuctionLots ?? catalog.Players
                 .Select(player => player with { BasePrice = currency == "USD" ? (player.Rating >= 90 ? 450m : player.Rating >= 80 ? 200m : 50m) : player.BasePrice })
                 .OrderBy(_ => Random.Shared.Next()).Take(400).ToList();
             var allPlayers = seed is null ? auctionLots : auctionLots.Concat(seed.RetainedPlayers).DistinctBy(player => player.Id).ToList();
             var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, allPlayers, [], [], [], participants, null, null)
             {
-                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, MinimumSquad = profile?.MinSquad ?? (format == "sprint5" ? 5 : 11), HistoricalRosterNote = seed is null && profile is not null && profile.Season < 2018 ? "Rules-only historical simulation: this season uses its historical auction settings with the current verified real-player catalogue. It is not a lot-by-lot replay; use the linked archive for recorded sales." : seed is null ? null : string.Join(" ", new[] { profile?.RetainedPlayersCount > seed.RetainedPlayers.Count ? $"Historical source loaded {seed.RetainedPlayers.Count} retained/carried contracts; official IPL retention count is {profile.RetainedPlayersCount}. Missing non-playing players are not invented." : null, profile?.OfficialShortlistCount > seed.AuctionLots.Count ? $"The official IPL {profile.Season} shortlist had {profile.OfficialShortlistCount} players; this replay source contains {seed.AuctionLots.Count} recorded sold-player lots, not the complete unsold list." : null }.Where(note => !string.IsNullOrWhiteSpace(note))), IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
+                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", AuctionLotCount = auctionLots.Count, MinimumSquad = profile?.MinSquad ?? (format == "sprint5" ? 5 : 11), HistoricalRosterNote = seed is null ? null : string.Join(" ", new[] { profile?.RetainedPlayersCount > seed.RetainedPlayers.Count ? $"Historical source loaded {seed.RetainedPlayers.Count} retained/carried contracts; official IPL retention count is {profile.RetainedPlayersCount}. Missing non-playing players are not invented." : null, profile?.OfficialShortlistCount > seed.AuctionLots.Count ? $"The official IPL {profile.Season} shortlist had {profile.OfficialShortlistCount} players; this replay source contains {seed.AuctionLots.Count} recorded sold-player lots, not the complete unsold list." : null }.Where(note => !string.IsNullOrWhiteSpace(note))), IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
             };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
