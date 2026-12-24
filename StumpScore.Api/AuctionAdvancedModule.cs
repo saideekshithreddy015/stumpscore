@@ -153,6 +153,23 @@ public static partial class AuctionModule
                         state = state with { CurrentBid = nextBid, HighestBidTeamId = chosen.Team.Id };
                         AddActivity(state, "simulated_bid", chosen.Team.Name, $"Simulated bid {MoneyLabel(state, nextBid)} for {player.Name}.");
                     }
+                    if (state.HighestBidTeamId is not null && !string.IsNullOrWhiteSpace(player.RtmTeamId))
+                    {
+                        var originalIndex = state.Teams.FindIndex(team => team.Id == player.RtmTeamId);
+                        if (originalIndex >= 0)
+                        {
+                            var original = state.Teams[originalIndex];
+                            var matchInterest = AiInterest(state, original, player);
+                            if (original.Id != state.HighestBidTeamId && original.RtmRemaining > 0
+                                && original.Purse >= state.CurrentBid && matchInterest > 55
+                                && Random.Shared.Next(100) < Math.Clamp(matchInterest - 35, 5, 75))
+                            {
+                                state.Teams[originalIndex] = original with { RtmRemaining = original.RtmRemaining - 1 };
+                                state = state with { HighestBidTeamId = original.Id };
+                                AddActivity(state, "rtm_used", original.Name, $"AI franchise matched {MoneyLabel(state, state.CurrentBid)} for {player.Name} using RTM.");
+                            }
+                        }
+                    }
                     state = SettleAndMove(state, now);
                     simulatedLots++;
                 }
