@@ -138,6 +138,9 @@ test("historical auction engine requires a complete verified entrant pool and fr
   assert.match(seed, /entrants/);
   assert.match(seed, /retainedRows/);
   assert.match(seed, /providerByName/);
+  assert.match(seed, /player_key/);
+  assert.match(seed, /season-local/);
+  assert.match(seed, /basePrice <= 0/);
   assert.match(module, /AuctionLotCount = auctionLots.Count/);
   assert.match(module, /IplAuctionSeedBuilder.Build/);
   assert.match(module, /SettleOrOpenRtm\(state/);
