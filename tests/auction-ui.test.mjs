@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const js = readFileSync(new URL("../StumpScore.Api/wwwroot/auction.js", import.meta.url), "utf8");
+const html = readFileSync(new URL("../StumpScore.Api/wwwroot/auction.html", import.meta.url), "utf8");
+
+test("create and join forms have submit handlers", () => {
+  assert.match(html, /id="create-room"/);
+  assert.match(html, /id="join-room"/);
+  assert.match(js, /\$\("#create-room"\)\.addEventListener\("submit"/);
+  assert.match(js, /\$\("#join-room"\)\.addEventListener\("submit"/);
+});
+
+test("live auction controls are wired", () => {
+  for (const id of ["start-auction","place-bid","advance","skip-player","pass-vote","pause-auction","resume-auction"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+    assert.match(js, new RegExp('\\$\\("#' + id + '"\\)\\.addEventListener\\("click"'));
+  }
+});
+
+test("chat and franchise trading controls are wired", () => {
+  assert.match(js, /\$\("#chat-form"\)\.addEventListener\("submit"/);
+  assert.match(js, /\$\("#propose-trade"\)\.addEventListener\("click"/);
+  assert.match(js, /\/trades\/\+button\.dataset\.trade\+\/respond/);
+});
+
+test("result downloads and invite sharing are wired", () => {
+  assert.match(js, /\$\("#export-results"\)\.addEventListener\("click"/);
+  assert.match(js, /\$\("#poster-export"\)\.addEventListener\("click"/);
+  assert.match(js, /\$\("#copy-code"\)\.addEventListener\("click"/);
+});
+
+test("AI scout action is wired", () => {
+  assert.match(js, /\$\("#run-ai-scout"\)\.addEventListener\("click"/);
+  assert.match(js, /scout-report\/ai/);
+});
