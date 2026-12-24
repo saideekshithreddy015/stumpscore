@@ -182,5 +182,158 @@ async function loadRoomFromQuery() {
     }
   } catch (error) { $("#join-message").textContent = error.message; }
 }
+
+function downloadJson(filename, value) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = filename; link.click();
+  URL.revokeObjectURL(url);
+}
+async function loadJoinTeams() {
+  const code = $("#join-room [name=code]").value.trim().toUpperCase();
+  if (!/^[0-9A-F]{12}$/.test(code)) return;
+  try {
+    const room = await api("/api/auction/rooms/"+code);
+    $("#join-team").innerHTML = room.teams.filter(team => team.owner === "AI Franchise")
+      .map(team => '<option value="'+esc(team.id)+'">'+esc(team.name)+'</option>').join("")
+      || '<option value="">No franchises available</option>';
+    $("#join-message").textContent = room.status === "lobby"
+      ? "Room found. Choose an available franchise and join."
+      : "This room has already started and is no longer accepting managers.";
+  } catch (error) { $("#join-message").textContent = error.message; }
+}
+$("#join-room [name=code]").addEventListener("change", loadJoinTeams);
+$("#join-room [name=code]").addEventListener("blur", loadJoinTeams);
+$("#create-room").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const host = String(form.get("host") || "").trim();
+  const payload = {
+    name:String(form.get("name") || "").trim(), host,
+    mode:String(form.get("mode") || "multiplayer"),
+    teamCount:Number(form.get("team_count") || 10),
+    format:String(form.get("format") || "mega"),
+    purse:Number(form.get("purse") || 12000),
+    squadLimit:Number(form.get("squad_limit") || 25),
+    overseasLimit:Number(form.get("overseas_limit") || 8),
+    bidTimerSeconds:Number(form.get("bid_timer_seconds") || 20),
+    isPublic:String(form.get("is_public")) === "true"
+  };
+  const message=$("#create-message");
+  try {
+    message.textContent="Creating your auction room…";
+    const created=await api("/api/auction/rooms","POST",payload);
+    manager=host;
+    message.textContent="Room created. Your manager access is ready.";
+    showRoom(created);
+  } catch(error) { message.textContent=error.message; }
+});
+$("#join-room").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form=new FormData(event.currentTarget);
+  const code=String(form.get("code") || "").trim().toUpperCase();
+  const participant=String(form.get("participant") || "").trim();
+  const teamId=String(form.get("team_id") || "");
+  try {
+    $("#join-message").textContent="Joining auction room…";
+    const joined=await api("/api/auction/rooms/"+code+"/join","POST",{participant,teamId});
+    manager=participant;
+    $("#join-message").textContent="Joined successfully. Welcome to the auction.";
+    showRoom(joined);
+  } catch(error) { $("#join-message").textContent=error.message; }
+});
+$("#start-auction").addEventListener("click", async () => {
+  if(!roomCode || !manager) return;
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/start?host="+encodeURIComponent(manager),"POST")); }
+  catch(error) { setMessage(error.message); }
+});
+$("#place-bid").addEventListener("click", async () => {
+  const amount=Number($("#bid-amount").value);
+  if(!roomCode || !manager || !Number.isFinite(amount) || amount<=0) return setMessage("Enter a valid bid amount.");
+  try {
+    renderRoom(await api("/api/auction/rooms/"+roomCode+"/bid","POST",{participant:manager,amount}));
+    $("#bid-amount").value="";
+    setMessage("Bid placed.");
+  } catch(error) { setMessage(error.message); }
+});
+$("#advance").addEventListener("click", async () => {
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/advance?host="+encodeURIComponent(manager),"POST")); }
+  catch(error) { setMessage(error.message); }
+});
+$("#skip-player").addEventListener("click", async () => {
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/skip?host="+encodeURIComponent(manager),"POST")); }
+  catch(error) { setMessage(error.message); }
+});
+$("#pass-vote").addEventListener("click", async () => {
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/pass","POST",{participant:manager,text:"pass"})); }
+  catch(error) { setMessage(error.message); }
+});
+$("#pause-auction").addEventListener("click", async () => {
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/pause?host="+encodeURIComponent(manager),"POST")); }
+  catch(error) { setMessage(error.message); }
+});
+$("#resume-auction").addEventListener("click", async () => {
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/resume?host="+encodeURIComponent(manager),"POST")); }
+  catch(error) { setMessage(error.message); }
+});
+$("#chat-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const input=$("#chat-input"), text=input.value.trim();
+  if(!text) return;
+  try { renderRoom(await api("/api/auction/rooms/"+roomCode+"/chat","POST",{participant:manager,text})); input.value=""; }
+  catch(error) { setMessage(error.message); }
+});
+$("#propose-trade").addEventListener("click", async () => {
+  const offer=[...$("#trade-offer").selectedOptions].map(option=>option.value);
+  const request=[...$("#trade-request").selectedOptions].map(option=>option.value);
+  try {
+    renderRoom(await api("/api/auction/rooms/"+roomCode+"/trades","POST",{
+      participant:manager,targetTeamId:$("#trade-target").value,offerPlayerIds:offer,requestPlayerIds:request
+    }));
+  } catch(error) { alert(error.message); }
+});
+$("#run-ai-scout").addEventListener("click", async () => {
+  try {
+    const report=await api("/api/auction/rooms/"+roomCode+"/scout-report/ai?host="+encodeURIComponent(manager),"POST");
+    $("#ai-scout-output").textContent=JSON.stringify(report,null,2);
+  } catch(error) { $("#ai-scout-output").textContent=error.message; }
+});
+$("#export-results").addEventListener("click", async () => {
+  try { downloadJson("stumpscore-auction-"+roomCode+".json",await api("/api/auction/rooms/"+roomCode+"/export")); }
+  catch(error) { alert(error.message); }
+});
+$("#poster-export").addEventListener("click", () => {
+  if(!state) return;
+  const canvas=document.createElement("canvas"); canvas.width=1200; canvas.height=1500;
+  const ctx=canvas.getContext("2d");
+  ctx.fillStyle="#102b21"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle="#e8c77b"; ctx.font="bold 54px sans-serif"; ctx.fillText("STUMPSCORE",80,110);
+  ctx.fillStyle="#ffffff"; ctx.font="bold 48px sans-serif"; ctx.fillText("AUCTION RESULTS",80,190);
+  ctx.font="28px sans-serif"; ctx.fillStyle="#c8d5cd"; ctx.fillText(state.name,80,245);
+  let y=330;
+  state.teams.slice(0,10).forEach((team,index)=>{
+    ctx.fillStyle="#1d4435"; ctx.fillRect(70,y-42,1060,105);
+    ctx.fillStyle="#e8c77b"; ctx.font="bold 30px sans-serif"; ctx.fillText((index+1)+". "+team.name,100,y);
+    ctx.fillStyle="#ffffff"; ctx.font="24px sans-serif";
+    ctx.fillText(team.squad.length+" players  ·  "+team.overseas_count+" overseas  ·  "+money(team.purse)+" remaining",100,y+42);
+    y+=115;
+  });
+  ctx.fillStyle="#a9b9af"; ctx.font="20px sans-serif"; ctx.fillText("Simulation results · "+new Date().toLocaleDateString(),80,1450);
+  const link=document.createElement("a"); link.download="stumpscore-squad-poster-"+roomCode+".png";
+  link.href=canvas.toDataURL("image/png"); link.click();
+});
+$("#copy-code").addEventListener("click", async () => {
+  const url=location.origin+"/auction.html?room="+encodeURIComponent(roomCode);
+  try { await navigator.clipboard.writeText(url); $("#copy-code").textContent="Invite link copied"; }
+  catch { $("#copy-code").textContent=roomCode; }
+});
+$("#new-auction").addEventListener("click", () => {
+  if(hub) hub.stop().catch(()=>{});
+  state=null; roomCode=null; manager=""; connectedRoom=null; hub=null;
+  $("#arena").classList.add("hidden"); $("#setup").classList.remove("hidden");
+  $("#create-message").textContent="Room codes are generated automatically.";
+});
+
 if (!timerLoop) timerLoop = setInterval(updateTimer,250);
 syncServerClock(); setInterval(syncServerClock,30000); loadAuctionStats(); loadRooms(); loadPlayers(); loadRoomFromQuery();
