@@ -80,18 +80,34 @@ public static class IplAuctionSeedBuilder
 
         AuctionPlayer? MakePlayer(JsonElement row)
         {
-            var id = Text(row, "player_id");
-            if (!playersById.TryGetValue(id, out var source)) return null;
-            if (cache.TryGetValue(id, out var cached))
-                return cached with { BasePrice = Decimal(row, "base_price_units", cached.BasePrice) };
-            var name = Text(source, "name");
+            // Historical snapshots may embed their own identity fields (especially pre-2018).
+            // player_id is optional; the season-local player_key is preferred for stable identity.
+            var id = Text(row, "player_key", Text(row, "player_id"));
+            JsonElement source = default;
+            var hasMaster = !string.IsNullOrWhiteSpace(id) && playersById.TryGetValue(id, out source);
+            if (!hasMaster) source = row;
+
+            var name = Text(row, "name", Text(source, "name"));
+            var country = Text(row, "country", Text(source, "country"));
+            var roleText = Text(row, "role", Text(source, "role"));
+            var basePrice = Decimal(row, "base_price_units", -1m);
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(country) ||
+                string.IsNullOrWhiteSpace(roleText) || basePrice <= 0)
+                return null;
+
+            if (string.IsNullOrWhiteSpace(id)) id = Normalize(name);
+            var stableId = "ipl-" + profile.Season + "-" + id;
+            if (cache.TryGetValue(stableId, out var cached))
+                return cached with { BasePrice = basePrice };
+
             providerByName.TryGetValue(Normalize(name), out var provider);
-            previousRows.TryGetValue(id, out var previous);
-            var player = new AuctionPlayer("ipl-" + id, name, Text(source, "country", "Unknown"),
-                Role(source), Decimal(row, "base_price_units", 20m), Text(source, "batting_hand", "right"),
-                Text(source, "bowling_style"), GameRating(source, previous.ValueKind == JsonValueKind.Undefined ? null : previous),
-                provider?.ImagePath, provider?.ProviderId ?? (int.TryParse(id, out var parsed) ? parsed : null));
-            cache[id] = player;
+            previousRows.TryGetValue(Text(row, "player_id"), out var previous);
+            var player = new AuctionPlayer(stableId, name, country,
+                Role(source), basePrice, Text(row, "batting_hand", Text(source, "batting_hand", "right")),
+                Text(row, "bowling_style", Text(source, "bowling_style")),
+                GameRating(source, previous.ValueKind == JsonValueKind.Undefined ? null : previous),
+                provider?.ImagePath, provider?.ProviderId);
+            cache[stableId] = player;
             return player;
         }
 
