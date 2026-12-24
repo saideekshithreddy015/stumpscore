@@ -151,7 +151,7 @@ public static class AuctionModule
                 if (state.Status != "lobby") throw new AuctionRuleException("Auction has already started.");
                 if (state.Mode == "multiplayer" && state.Participants.Count < 2) throw new AuctionRuleException("Invite at least one other participant, or create a solo auction.");
                 state = state with { Status = "live", CurrentPlayerIndex = 0, CurrentBid = 0, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = null };
-                Current.Value = state;
+                Working[code.ToUpperInvariant()] = state;
             });
         });
         app.MapPost("/api/auction/rooms/{code}/bid", async (string code, AuctionBidRequest request, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
@@ -230,7 +230,7 @@ public static class AuctionModule
         app.MapHub<AuctionHub>("/hubs/auction");
     }
 
-    private static class Current { public static AuctionState? Value; }
+    private static readonly ConcurrentDictionary<string, AuctionState> Working = new();
     private static async Task<IResult> Mutate(string code, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct, Action<AuctionState> action)
     {
         var key = code.ToUpperInvariant();
@@ -242,7 +242,7 @@ public static class AuctionModule
             if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
             var state = Read(room);
             Current.Value = state;
-            try { action(state); state = Current.Value ?? state; }
+            try { action(state); state = Working[key]; }
             catch (AuctionRuleException ex) { return Results.Conflict(new { detail = ex.Message }); }
             room.StateJson = JsonSerializer.Serialize(state, Json);
             room.Status = state.Status;
