@@ -1,7 +1,11 @@
 const $ = selector => document.querySelector(selector);
-let state = null, roomCode = null, manager = "", participantToken = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0, playerPage = 1, playerHasMore = false, playerLoading = false;
+let state = null, roomCode = null, manager = "", participantToken = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0, playerPage = 1, playerHasMore = false, playerLoading = false, activeCurrency = "INR", iplProfiles = [];
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const money = value => "₹" + (Number(value || 0) / 100).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr";
+const money = value => activeCurrency === "USD"
+  ? "$" + (Number(value || 0) / 1000).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}) + "m"
+  : "₹" + (Number(value || 0) / 100).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr";
+const currencyScale = () => activeCurrency === "USD" ? 1000 : 100;
+function increment(value) { return activeCurrency === "USD" ? (value < 500 ? 10 : value < 2000 ? 25 : 50) : (value < 100 ? 5 : value < 500 ? 10 : value < 1000 ? 20 : 25); }
 async function api(path, method = "GET", body) {
   const headers = body ? {"Content-Type":"application/json"} : {};
   if (participantToken) headers["X-Auction-Participant-Token"] = participantToken;
@@ -10,15 +14,15 @@ async function api(path, method = "GET", body) {
   if (!response.ok) throw new Error(data.detail || data.title || "Request failed");
   return data;
 }
-function increment(value) { return value < 100 ? 5 : value < 500 ? 10 : value < 1000 ? 20 : 25; }
+
 function isHost() { return !!state && state.participants?.[0]?.toLowerCase() === manager.toLowerCase(); }
 function myTeam() { return state?.teams?.find(team => team.owner?.toLowerCase() === manager.toLowerCase()) || null; }
 function setMessage(text) { const el = $("#auction-message"); if (el) el.textContent = text || ""; }
 function renderRoom(next) {
-  state = next; roomCode = next.code;
+  state = next; roomCode = next.code; activeCurrency = next.currency || "INR";
   $("#room-name").textContent = next.name;
   $("#room-code").textContent = next.code;
-  $("#room-mode").textContent = (next.mode || "").toUpperCase() + " · " + (next.format || "mega").toUpperCase();
+  $("#room-mode").textContent = (next.ipl_season ? "IPL " + next.ipl_season + " · " + (next.ipl_auction_type || "custom").toUpperCase() : "CUSTOM") + " · " + (next.mode || "").toUpperCase();
   $("#room-status").textContent = next.is_paused ? "PAUSED" : (next.status || "").toUpperCase();
   $("#lobby-teams").innerHTML = next.teams.map(team => '<div class="team-chip"><b>'+esc(team.name)+'</b><small>'+esc(team.owner)+' · '+money(team.purse)+'</small></div>').join("");
   $("#lobby").classList.toggle("hidden", next.status !== "lobby");
@@ -60,8 +64,8 @@ function renderLive() {
   const leader = state.teams.find(team => team.id === state.highest_bid_team_id);
   $("#bid-leader").textContent = leader ? "Leading: " + leader.name : "Waiting for the opening bid";
   const minimum = state.current_bid ? state.current_bid + increment(state.current_bid) : player.base_price;
-  $("#bid-amount").min = (minimum / 100).toFixed(2);
-  $("#bid-amount").step = (increment(state.current_bid || player.base_price) / 100).toFixed(2);
+  $("#bid-amount").min = (minimum / currencyScale()).toFixed(3);
+  $("#bid-amount").step = (increment(state.current_bid || player.base_price) / currencyScale()).toFixed(3);
   $("#bid-amount").placeholder = "Minimum " + money(minimum);
   $("#team-strip").innerHTML = state.teams.slice(0,5).map(team => '<div class="stat"><small>'+esc(team.short_name)+' · PURSE</small><b>'+money(team.purse)+'</b><small>'+team.squad.length+'/'+state.squad_limit+' players</small></div>').join("");
   $("#purse-table").innerHTML = state.teams.map(team => '<div class="purse-row"><span>'+esc(team.name)+' <small>('+team.squad.length+'/'+state.squad_limit+')</small><small> · '+team.overseas_count+'/'+state.overseas_limit+' overseas</small></span><b>'+money(team.purse)+'</b><div class="purse-bar"><i style="width:'+Math.max(0,Math.min(100,team.purse/state.starting_purse*100))+'%"></i></div></div>').join("");
@@ -194,6 +198,73 @@ async function loadPlayers(append = false) {
     if (moreButton) moreButton.disabled = !playerHasMore;
   }
 }
+
+async function loadIplProfiles() {
+  try {
+    iplProfiles = await api("/api/auction/ipl/seasons");
+    applyIplSeason();
+  } catch (error) {
+    $("#ipl-season-summary").textContent = "IPL season rules could not be loaded: " + error.message;
+  }
+}
+function formatProfileMoney(profile, units) {
+  if (units == null) return "Not recorded";
+  return profile.currency === "USD"
+    ? "$" + (Number(units) / 1000).toFixed(2) + "m"
+    : "₹" + (Number(units) / 100).toFixed(2) + " Cr";
+}
+function applyIplSeason() {
+  const selected = $("#ipl-season");
+  if (!selected) return;
+  const profile = iplProfiles.find(item => String(item.season) === selected.value);
+  const custom = !profile;
+  const controls = ["[name=team_count]","[name=purse]","[name=squad_limit]","[name=overseas_limit]"];
+  controls.forEach(selector => { const input = $("#create-room "+selector); if (input) input.disabled = !custom; });
+  const purseLabel = $("#purse-label");
+  if (purseLabel) purseLabel.childNodes[0].textContent = profile?.currency === "USD" ? "Team purse (USD million)" : "Team purse (₹ crore)";
+  if (custom) {
+    const purse = $("#create-room [name=purse]");
+    if (purse) purse.value = "120";
+    $("#ipl-season-summary").textContent = "Custom mode: use StumpScore's own purse, squad and overseas settings.";
+    return;
+  }
+  const teamSelect = $("#create-room [name=team_count]");
+  if (![...teamSelect.options].some(option => Number(option.value) === profile.team_count)) {
+    const option = document.createElement("option"); option.value = String(profile.team_count); option.textContent = String(profile.team_count); teamSelect.add(option);
+  }
+  teamSelect.value = String(profile.team_count);
+  $("#create-room [name=purse]").value = profile.currency === "USD" ? (profile.purse_units / 1000).toFixed(2) : (profile.purse_units / 100).toFixed(2);
+  $("#create-room [name=squad_limit]").value = String(profile.max_squad);
+  $("#create-room [name=squad_limit]").max = "33";
+  $("#create-room [name=overseas_limit]").value = String(profile.overseas_squad_limit);
+  $("#create-room [name=overseas_limit]").max = "11";
+  $("#create-room [name=format]").value = "mega";
+  $("#ipl-season-summary").textContent = profile.season + " · " + profile.auction_type.toUpperCase() + " · " + formatProfileMoney(profile,profile.purse_units) + " purse per franchise · " + profile.team_count + " teams · " + profile.min_squad + "–" + profile.max_squad + " squad players · max " + profile.overseas_squad_limit + " overseas · " + profile.retention_limit + " retentions / " + profile.rtm_limit + " RTM. " + profile.rules_note;
+}
+async function loadIplHistory() {
+  const season = $("#archive-season").value;
+  const summary = $("#ipl-history-summary"), table = $("#ipl-history-table");
+  summary.textContent = "Loading " + season + " auction archive…";
+  table.innerHTML = "";
+  try {
+    const result = await api("/api/auction/ipl/history/" + season);
+    const p = result.profile;
+    const price = formatProfileMoney(p,p.record_price_units);
+    summary.innerHTML = '<div class="history-stat"><small>AUCTION TYPE</small><b>'+esc(p.auction_type.toUpperCase())+'</b></div><div class="history-stat"><small>FRANCHISE PURSE</small><b>'+esc(price)+'</b></div><div class="history-stat"><small>FRANCHISES</small><b>'+p.team_count+'</b></div><div class="history-stat"><small>SQUAD / OVERSEAS</small><b>'+p.min_squad+'–'+p.max_squad+' / '+p.overseas_squad_limit+'</b></div><div class="history-stat"><small>RECORD BUY</small><b>'+esc(p.record_buy || "Not recorded")+'</b><small>'+esc(p.record_team || "")+' · '+esc(price)+'</small></div><div class="history-stat"><small>PLAYERS SOLD</small><b>'+(p.players_sold ?? "Not recorded")+'</b></div>';
+    const totalSpent = p.total_spent_units == null ? "Not recorded" : formatProfileMoney(p,p.total_spent_units);
+    summary.insertAdjacentHTML("beforeend",'<div class="history-note">'+esc(p.season+" · "+(p.auction_date || "Date not recorded")+" · "+(p.venue || "Venue not recorded"))+' · Total auction spend: '+esc(totalSpent)+'. '+esc(p.rules_note)+'</div>');
+    if (!result.available) {
+      table.innerHTML = '<p class="hint">'+esc(result.note)+' Historical record-buy information is shown above.</p>';
+      return;
+    }
+    const rows = (result.sold_players || []).slice(0,60);
+    table.innerHTML = '<div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Sold price</th><th>Teams bidding</th><th>Highest losing bid</th><th>RTM</th></tr></thead><tbody>'+rows.map(item=>{
+      const runner = item.bidding_history?.find(x=>x.underbidder==="true");
+      return '<tr><td><b>'+esc(item.name)+'</b><small>'+esc(item.player?.country || "")+' · '+esc(item.player?.role || "")+'</small></td><td>'+esc(item.winner || "—")+'</td><td>'+esc(formatProfileMoney({currency:"INR"},Number(item.sold_price_lakh)))+'</td><td>'+esc(item.bidders || "—")+'</td><td>'+esc(runner ? formatProfileMoney({currency:"INR"},Number(runner.last_bid_lakh)) : "—")+'</td><td>'+ (item.rtm==="true" ? "Yes" : "No")+'</td></tr>';
+    }).join("")+'</tbody></table></div><p class="hint">Showing '+rows.length+' of '+(result.sold_players || []).length+' recorded sold-player bidding histories. Contract/performance records: '+(result.contracts || []).length+'.</p>';
+  } catch (error) { summary.textContent = "Auction archive unavailable: " + error.message; }
+}
+
 $("#player-search").addEventListener("input",() => loadPlayers(false));
 $("#role-filter").addEventListener("change",() => loadPlayers(false));
 $("#country-filter").addEventListener("change",() => loadPlayers(false));
@@ -256,6 +327,7 @@ $("#create-room").addEventListener("submit", async event => {
     squad_limit:Number(form.get("squad_limit") || 25),
     overseas_limit:Number(form.get("overseas_limit") || 8),
     bid_timer_seconds:Number(form.get("bid_timer_seconds") || 20),
+    ipl_season:form.get("ipl_season") ? Number(form.get("ipl_season")) : null,
     is_public:String(form.get("is_public")) === "true"
   };
   const message=$("#create-message");
@@ -291,7 +363,7 @@ $("#start-auction").addEventListener("click", async () => {
   catch(error) { setMessage(error.message); }
 });
 $("#place-bid").addEventListener("click", async () => {
-  const amount=Number($("#bid-amount").value) * 100;
+  const amount=Number($("#bid-amount").value) * currencyScale();
   if(!roomCode || !manager || !Number.isFinite(amount) || amount<=0) return setMessage("Enter a valid bid amount.");
   try {
     renderRoom(await api("/api/auction/rooms/"+roomCode+"/bid","POST",{participant:manager,amount}));
@@ -379,3 +451,8 @@ $("#new-auction").addEventListener("click", () => {
 
 if (!timerLoop) timerLoop = setInterval(updateTimer,250);
 syncServerClock(); setInterval(syncServerClock,30000); loadAuctionStats(); loadRooms(); loadPlayers(); loadRoomFromQuery();
+
+$("#ipl-season").addEventListener("change",applyIplSeason);
+$("#archive-season").addEventListener("change",loadIplHistory);
+loadIplProfiles();
+loadIplHistory();
