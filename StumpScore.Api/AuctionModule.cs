@@ -232,7 +232,7 @@ public static partial class AuctionModule
         {
             var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
             if (catalog.Players.Count == 0)
-                return Results.Problem(catalog.Error ?? "The real-player catalogue is unavailable. No fictional fallback is used.", statusCode: StatusCodes.Status503ServiceUnavailable);
+                return Results.Problem(catalog.Error ?? "The verified provider player catalogue is unavailable. No generated or demo players are added.", statusCode: StatusCodes.Status503ServiceUnavailable);
             page = Math.Clamp(page, 1, 100000);
             pageSize = Math.Clamp(pageSize <= 0 ? 60 : pageSize, 1, 100);
             IEnumerable<AuctionPlayer> rows = catalog.Players;
@@ -275,7 +275,7 @@ public static partial class AuctionModule
                 return Results.UnprocessableEntity(new { detail = "Auction settings are outside supported limits." });
             var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
             if (catalog.Players.Count < squadLimit)
-                return Results.Problem(catalog.Error ?? $"The real-player catalogue currently has only {catalog.Players.Count} eligible records; at least {squadLimit} are required. No fictional players will be inserted.", statusCode: StatusCodes.Status503ServiceUnavailable);
+                return Results.Problem(catalog.Error ?? $"The real-player catalogue currently has only {catalog.Players.Count} eligible records; at least {squadLimit} are required. Only provider player records are eligible.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var code = NewCode();
             var franchiseNames = IplAuctionHistory.TeamNames(profile?.Season).Take(teamCount).ToList();
             var selectedFranchise = string.IsNullOrWhiteSpace(request.Franchise) ? franchiseNames[0] : request.Franchise.Trim();
