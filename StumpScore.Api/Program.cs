@@ -60,6 +60,94 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value ?? "";
+    var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    var protectedAuctionMutation = HttpMethods.IsPost(context.Request.Method)
+        && segments.Length >= 6
+        && segments[0] == "api" && segments[1] == "auction" && segments[2] == "rooms"
+        && segments[4].Length == 12
+        && !(segments.Length == 4 || segments[5].Equals("join", StringComparison.OrdinalIgnoreCase));
+    if (!protectedAuctionMutation) { await next(); return; }
+
+    var code = segments[4].ToUpperInvariant();
+    var rawToken = context.Request.Headers.Authorization.ToString();
+    if (rawToken.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) rawToken = rawToken[7..].Trim();
+    if (string.IsNullOrWhiteSpace(rawToken)) rawToken = context.Request.Headers["X-Auction-Participant-Token"].ToString();
+    if (string.IsNullOrWhiteSpace(rawToken))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsJsonAsync(new { detail = "A room participant token is required." });
+        return;
+    }
+
+    await using var scope = context.RequestServices.CreateAsyncScope();
+    var auctionDb = scope.ServiceProvider.GetRequiredService<AuctionDb>();
+    var tokenHash = AuctionAccessSecurity.Hash(rawToken);
+    var access = await auctionDb.AccessTokens.AsNoTracking().SingleOrDefaultAsync(x =>
+        x.RoomCode == code && x.TokenHash == tokenHash && x.RevokedAt == null, context.RequestAborted);
+    if (access is null || access.CreatedAt < DateTimeOffset.UtcNow.AddDays(-30))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsJsonAsync(new { detail = "The room participant token is invalid or expired." });
+        return;
+    }
+
+    var room = await auctionDb.Rooms.AsNoTracking().SingleOrDefaultAsync(x => x.Code == code, context.RequestAborted);
+    if (room is null)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        await context.Response.WriteAsJsonAsync(new { detail = "Auction room not found." });
+        return;
+    }
+    using var stateDocument = JsonDocument.Parse(room.StateJson);
+    var participants = stateDocument.RootElement.GetProperty("participants").EnumerateArray()
+        .Select(x => x.GetString() ?? "").ToArray();
+    if (!participants.Contains(access.Participant, StringComparer.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { detail = "This participant is no longer a member of the room." });
+        return;
+    }
+
+    var action = segments[5].ToLowerInvariant();
+    var hostOnly = action is "start" or "advance" or "skip" or "pause" or "resume" or "finish"
+        || (action == "scout-report" && segments.Length > 6 && segments[6] == "ai");
+    if (hostOnly && !access.IsHost)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { detail = "Only the room host can perform this action." });
+        return;
+    }
+    if (hostOnly)
+    {
+        var suppliedHost = context.Request.Query["host"].ToString();
+        if (!string.Equals(suppliedHost, access.Participant, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { detail = "Host identity must match the authenticated room token." });
+            return;
+        }
+    }
+
+    if (context.Request.ContentLength is > 0)
+    {
+        context.Request.EnableBuffering();
+        using var body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+        context.Request.Body.Position = 0;
+        if (body.RootElement.ValueKind == JsonValueKind.Object
+            && body.RootElement.TryGetProperty("participant", out var participantValue)
+            && !string.Equals(participantValue.GetString(), access.Participant, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { detail = "Participant identity must match the authenticated room token." });
+            return;
+        }
+    }
+
+    await next();
+});
 app.UseRateLimiter();
 using (var scope = app.Services.CreateScope())
 {
