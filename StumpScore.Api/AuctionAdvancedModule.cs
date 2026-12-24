@@ -304,6 +304,14 @@ public static partial class AuctionModule
                     && original.Squad.Count < state.SquadLimit
                     && (!IsOverseas(player) || original.OverseasCount < state.OverseasLimit))
                 {
+                    if (original.Owner == "AI Franchise" && AiInterest(state, original, player) >= 60 && Random.Shared.Next(100) < 65)
+                    {
+                        var originalIndex = state.Teams.FindIndex(team => team.Id == original.Id);
+                        state.Teams[originalIndex] = original with { RtmRemaining = original.RtmRemaining - 1 };
+                        state = state with { HighestBidTeamId = original.Id };
+                        AddActivity(state, "rtm_used", original.Name, $"AI franchise matched {MoneyLabel(state, state.CurrentBid)} for {player.Name} using RTM.");
+                        return SettleAndMove(state, now);
+                    }
                     var deadline = now.AddSeconds(8);
                     state = state with
                     {
