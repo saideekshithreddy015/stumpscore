@@ -221,7 +221,24 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseSwagger();
 app.UseSwaggerUI();
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "stumpscore", runtime = ".NET 8", version = "2.0.0" }));
+app.MapGet("/api/health", async (StumpScoreDb matchesDb, AuctionDb auctionDb, CancellationToken ct) =>
+{
+    var matchesDatabase = await matchesDb.Database.CanConnectAsync(ct);
+    var auctionDatabase = await auctionDb.Database.CanConnectAsync(ct);
+    var healthy = matchesDatabase && auctionDatabase;
+    return Results.Json(new
+    {
+        status = healthy ? "ok" : "degraded",
+        service = "stumpscore",
+        runtime = ".NET 8",
+        version = "2.0.0",
+        databases = new
+        {
+            matches = matchesDatabase ? "connected" : "unavailable",
+            auction = auctionDatabase ? "connected" : "unavailable"
+        }
+    }, statusCode: healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapGet("/api/global/status", () =>
 {
