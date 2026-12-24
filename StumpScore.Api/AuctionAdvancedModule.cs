@@ -8,6 +8,8 @@ public static partial class AuctionModule
     private static readonly ConcurrentDictionary<string, DateTimeOffset> ScoutCooldowns = new();
     private static void MapAdvanced(WebApplication app)
     {
+        app.MapGet("/api/auction/time", () => Results.Ok(new { server_time = DateTimeOffset.UtcNow }));
+
         app.MapGet("/api/auction/formats", () => Results.Ok(new[]
         {
             new { id = "mega", name = "Mega Auction", squad_limit = "11–25", description = "Full franchise rebuild with purse strategy and overseas quotas." },
