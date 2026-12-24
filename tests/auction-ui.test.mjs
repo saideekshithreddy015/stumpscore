@@ -149,3 +149,20 @@ test("historical franchise purse overrides and retention metadata are included",
   assert.match(rules, /CombinedRemainingPurseUnits = 29795/);
   assert.match(rules, /RetainedPlayersCount = 184/);
 });
+
+
+test("historical IPL Right-to-Match is team-bound, token-protected and time-limited", () => {
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  const advanced = readFileSync(new URL("../StumpScore.Api/AuctionAdvancedModule.cs", import.meta.url), "utf8");
+  const seed = readFileSync(new URL("../StumpScore.Api/IplAuctionSeedBuilder.cs", import.meta.url), "utf8");
+  assert.match(module, /MapPost\("\/api\/auction\/rooms\/\{code\}\/rtm"/);
+  assert.match(module, /X-Auction-Participant-Token/);
+  assert.match(module, /AccessTokens\.AsNoTracking\(\)/);
+  assert.match(module, /state\.RtmWindowOpen/);
+  assert.match(advanced, /SettleOrOpenRtm/);
+  assert.match(advanced, /AddSeconds\(8\)/);
+  assert.match(seed, /RtmTeamId/);
+  assert.match(seed, /RtmRemaining = rtmRemaining/);
+  assert.match(js, /exercise-rtm/);
+  assert.match(js, /state\.rtm_window_open/);
+});
