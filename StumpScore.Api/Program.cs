@@ -526,6 +526,8 @@ public sealed class SportmonksStartupProbe(
                 fixtureCount = fixtureDocument.RootElement.TryGetProperty("data", out var fixtures)
                     && fixtures.ValueKind == JsonValueKind.Array ? fixtures.GetArrayLength() : 0;
             }
+            var playerCatalog = await AuctionPlayerCatalog.GetAsync(factory, stoppingToken);
+            logger.LogInformation("Sportmonks real-player catalogue probe completed. Real players loaded: {PlayerCount}. Catalogue status: {CatalogueStatus}.", playerCatalog.Players.Count, playerCatalog.Players.Count > 0 ? "available" : playerCatalog.Error ?? "unavailable");
             logger.LogInformation(
                 "Sportmonks startup probe succeeded. Provider reachable; live matches returned: {LiveMatchCount}; fixtures in the next 7 days ({FromDate} to {ToDate}): {FixtureCount}.",
                 count, day, endDay, fixtureCount);
