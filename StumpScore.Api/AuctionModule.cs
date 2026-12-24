@@ -51,7 +51,7 @@ public static class AuctionAccessSecurity
 public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true);
 public sealed record AuctionJoinRequest(string Participant, string TeamId);
 public sealed record AuctionBidRequest(string Participant, decimal Amount);
-public sealed record AuctionPlayer(string Id, string Name, string Country, string Role, decimal BasePrice, string BattingStyle, string BowlingStyle, int Rating);
+public sealed record AuctionPlayer(string Id, string Name, string Country, string Role, decimal BasePrice, string BattingStyle, string BowlingStyle, int Rating, string? ImagePath = null, int? ProviderId = null);
 public sealed record AuctionTeam(string Id, string Name, string ShortName, string Owner, decimal Purse, List<string> Squad, int OverseasCount);
 public sealed record AuctionBid(string TeamId, string TeamName, string Participant, decimal Amount, DateTimeOffset At);
 public sealed record AuctionState(
@@ -128,64 +128,6 @@ public static partial class AuctionModule
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, PropertyNameCaseInsensitive = true };
     private static readonly string[] FranchiseNames = ["Mumbai Mariners", "Chennai Kings", "Bengaluru Blazers", "Kolkata Knights", "Hyderabad Hawks", "Delhi Dynamos", "Rajasthan Royals", "Punjab Panthers", "Lucknow Lions", "Ahmedabad Titans"];
-    private static readonly List<AuctionPlayer> PlayerPool =
-    [
-        new("p01","Arjun Mehta","India","Batter",200,"Right-hand","None",91),
-        new("p02","Dev Malhotra","India","Batter",150,"Left-hand","Right-arm off-spin",88),
-        new("p03","Rohan Iyer","India","Wicketkeeper",100,"Right-hand","None",86),
-        new("p04","Kabir Rao","India","All-rounder",200,"Right-hand","Right-arm medium",92),
-        new("p05","Nikhil Varma","India","Fast bowler",150,"Right-hand","Right-arm fast",89),
-        new("p06","Aarav Singh","India","Spinner",100,"Left-hand","Left-arm wrist spin",87),
-        new("p07","Ishaan Kapoor","India","Batter",50,"Right-hand","None",78),
-        new("p08","Vihaan Reddy","India","All-rounder",100,"Left-hand","Left-arm orthodox",84),
-        new("p09","Yash Desai","India","Fast bowler",75,"Right-hand","Right-arm fast",81),
-        new("p10","Manav Joshi","India","Wicketkeeper",75,"Left-hand","None",80),
-        new("p11","Noah Williams","Australia","Batter",200,"Left-hand","None",93),
-        new("p12","Liam Carter","Australia","All-rounder",200,"Right-hand","Right-arm fast",94),
-        new("p13","Oliver James","England","Fast bowler",150,"Right-hand","Right-arm fast",90),
-        new("p14","Harry Brooks","England","Batter",150,"Right-hand","Right-arm medium",89),
-        new("p15","Kane Mitchell","New Zealand","Batter",150,"Right-hand","Right-arm medium",91),
-        new("p16","Finn Taylor","New Zealand","Wicketkeeper",100,"Left-hand","None",85),
-        new("p17","Aiden van der Merwe","South Africa","Fast bowler",150,"Right-hand","Right-arm fast",92),
-        new("p18","Marco Petersen","South Africa","All-rounder",200,"Left-hand","Right-arm fast",93),
-        new("p19","Faris Rahman","Afghanistan","Spinner",200,"Right-hand","Leg-spin",95),
-        new("p20","Faris Ahmed","Afghanistan","All-rounder",100,"Left-hand","Left-arm wrist spin",87),
-        new("p21","Shan Perera","Sri Lanka","Batter",100,"Right-hand","None",86),
-        new("p22","Dilan Fernando","Sri Lanka","Spinner",75,"Left-hand","Left-arm orthodox",83),
-        new("p23","Imran Qureshi","Pakistan","Fast bowler",150,"Right-hand","Right-arm fast",91),
-        new("p24","Zayan Malik","Pakistan","Batter",100,"Left-hand","None",85),
-        new("p25","Temba Ndlovu","South Africa","Wicketkeeper",75,"Right-hand","None",82),
-        new("p26","Kieran Joseph","West Indies","All-rounder",150,"Right-hand","Right-arm medium-fast",90),
-        new("p27","Darius King","West Indies","All-rounder",200,"Right-hand","Right-arm fast",94),
-        new("p28","Mikael James","West Indies","Wicketkeeper",200,"Left-hand","None",92),
-        new("p29","Ethan Clarke","Australia","Spinner",75,"Right-hand","Leg-spin",82),
-        new("p30","Samir Khan","India","Fast bowler",50,"Right-hand","Right-arm medium",77)
-    ];
-
-    static AuctionModule()
-    {
-        string[] firstNames = ["Aarush","Akhil","Aman","Anirudh","Arnav","Atharv","Dev","Dhruv","Eshan","Harsh","Ishan","Kartik","Krish","Kunal","Laksh","Madhav","Manav","Mihir","Neel","Nirav","Om","Pranav","Reyansh","Ritvik","Rudra","Samar","Shaurya","Tanay","Ved","Vihaan"];
-        string[] surnames = ["Bhat","Chawla","Deshmukh","Ghosh","Iyer","Jain","Kapoor","Kulkarni","Malik","Menon","Mishra","Nair","Pandey","Patel","Rao","Reddy","Saxena","Shah","Sharma","Shetty","Singh","Sinha","Thakur","Varma","Verma","Yadav","Bose","Dutta","Khan","Joshi"];
-        string[] countries = ["India","Australia","England","New Zealand","South Africa","Afghanistan","Sri Lanka","Pakistan","West Indies"];
-        string[] roles = ["Batter","Batter","Wicketkeeper","All-rounder","Fast bowler","Spinner"];
-        for (var i = 0; i < 270; i++)
-        {
-            var role = roles[i % roles.Length];
-            var country = countries[(i * 7) % countries.Length];
-            var rating = 66 + ((i * 17) % 33);
-            var basePrice = rating >= 94 ? 200m : rating >= 88 ? 150m : rating >= 80 ? 100m : rating >= 73 ? 75m : 50m;
-            var batting = i % 2 == 0 ? "Right-hand" : "Left-hand";
-            var bowling = role switch
-            {
-                "Fast bowler" => i % 2 == 0 ? "Right-arm fast" : "Left-arm fast",
-                "Spinner" => i % 2 == 0 ? "Leg-spin" : "Left-arm orthodox",
-                "All-rounder" => i % 2 == 0 ? "Right-arm medium" : "Off-spin",
-                _ => "None"
-            };
-            var name = firstNames[i % firstNames.Length] + " " + surnames[(i / firstNames.Length) % surnames.Length];
-            PlayerPool.Add(new AuctionPlayer($"sim{i + 1:000}", name, country, role, basePrice, batting, bowling, rating));
-        }
-    }
 
     public static void Map(WebApplication app)
     {
@@ -209,21 +151,25 @@ public static partial class AuctionModule
                     """);
         }
 
-        app.MapGet("/api/auction/health", () => Results.Ok(new { module = "StumpScore Auction Arena", version = "2.0.0", player_pool = PlayerPool.Count, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }));
-        app.MapGet("/api/auction/players", (string? search, string? role, string? country) =>
+        app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
+        app.MapGet("/api/auction/players", async (string? search, string? role, string? country, IHttpClientFactory factory, CancellationToken ct) =>
         {
-            var rows = PlayerPool.AsEnumerable();
+            var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
+            if (catalog.Players.Count == 0)
+                return Results.Problem(catalog.Error ?? "The real-player catalogue is unavailable. No fictional fallback is used.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            IEnumerable<AuctionPlayer> rows = catalog.Players;
             if (!string.IsNullOrWhiteSpace(search)) rows = rows.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(role)) rows = rows.Where(p => p.Role.Equals(role, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(country)) rows = rows.Where(p => p.Country.Equals(country, StringComparison.OrdinalIgnoreCase));
-            return Results.Ok(new { source = "StumpScore fictional simulation pool; not official player rosters or real-world player valuations.", total = rows.Count(), players = rows.OrderByDescending(p => p.Rating) });
+            var result = rows.OrderByDescending(p => p.Rating).ThenBy(p => p.Name).ToList();
+            return Results.Ok(new { source = catalog.Source, total = result.Count, countries = catalog.Players.Select(p => p.Country).Distinct().OrderBy(x => x), players = result });
         });
         app.MapGet("/api/auction/rooms", async (AuctionDb db, CancellationToken ct) =>
         {
             var rooms = await db.Rooms.Where(x => x.Status != "completed").OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct);
             return Results.Ok(rooms.Where(x => Read(x).IsPublic).Select(x => new { x.Code, x.Name, x.Host, x.Mode, x.Status, x.CreatedAt, format = Read(x).Format, state = Read(x).Teams.Select(t => new { t.Id, t.Name, t.Purse, squad_size = t.Squad.Count }) }));
         });
-        app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, CancellationToken ct) =>
+        app.MapPost("/api/auction/rooms", async (AuctionCreateRequest request, AuctionDb db, IHttpClientFactory factory, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host)) return Results.BadRequest(new { detail = "Room name and host name are required." });
             if (request.Name.Trim().Length > 60 || request.Host.Trim().Length > 32) return Results.BadRequest(new { detail = "Room names are limited to 60 characters and manager names to 32 characters." });
@@ -234,10 +180,13 @@ public static partial class AuctionModule
             var squadLimit = format switch { "classic11" => 11, "sprint5" => 5, _ => request.SquadLimit };
             if (request.TeamCount is < 2 or > 10 || request.Purse is < 100 or > 100000 || squadLimit < (format == "sprint5" ? 5 : 11) || squadLimit > 30 || request.OverseasLimit is < 0 or > 8 || request.BidTimerSeconds is < 10 or > 60)
                 return Results.UnprocessableEntity(new { detail = "Auction settings are outside supported limits." });
+            var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
+            if (catalog.Players.Count < squadLimit)
+                return Results.Problem(catalog.Error ?? $"The real-player catalogue currently has only {catalog.Players.Count} eligible records; at least {squadLimit} are required. No fictional players will be inserted.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var code = NewCode();
             var teams = FranchiseNames.Take(request.TeamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", request.Purse, [], 0)).ToList();
             var participants = new List<string> { request.Host.Trim() };
-            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, PlayerPool.OrderBy(_ => Random.Shared.Next()).ToList(), [], [], [], participants, null, null)
+            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, catalog.Players.OrderBy(_ => Random.Shared.Next()).ToList(), [], [], [], participants, null, null)
             {
                 Format = format, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
