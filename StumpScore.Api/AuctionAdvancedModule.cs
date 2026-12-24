@@ -451,7 +451,7 @@ public static partial class AuctionModule
                 var chosen = candidates.FirstOrDefault(x => x.Interest > 38 && Random.Shared.Next(100) < Math.Clamp(x.Interest - 18, 5, 88));
                 if (chosen is not null)
                 {
-                    state.BidHistory.Add(new AuctionBid(chosen.Team.Id, chosen.Team.Name, "AI Franchise", minimum, now));
+                    state.BidHistory.Add(new AuctionBid(chosen.Team.Id, chosen.Team.Name, "AI Franchise", minimum, now) { PlayerId = player.Id });
                     state = state with
                     {
                         CurrentBid = minimum, HighestBidTeamId = chosen.Team.Id,
