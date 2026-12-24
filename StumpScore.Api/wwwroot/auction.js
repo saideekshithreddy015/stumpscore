@@ -1,0 +1,41 @@
+const $=s=>document.querySelector(s);
+let state=null,roomCode=null,manager="",hub=null,tick=null;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path,method="GET",body){const r=await fetch(path,{method,headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.detail||"Request failed");return data}
+function increment(v){return v<100?5:v<500?10:v<1000?20:25}
+function showRoom(s){
+ state=s;roomCode=s.code;$("#setup").classList.add("hidden");$("#arena").classList.remove("hidden");
+ $("#room-name").textContent=s.name;$("#room-code").textContent=s.code;$("#room-mode").textContent=s.mode.toUpperCase();$("#room-status").textContent=s.status.toUpperCase();$("#host-name").value=manager;
+ $("#lobby-teams").innerHTML=s.teams.map(t=>'<div class="team-chip"><b>'+esc(t.name)+'</b><small>'+esc(t.owner)+' · ₹'+Number(t.purse).toLocaleString("en-IN")+' L</small></div>').join("");
+ $("#lobby").classList.toggle("hidden",s.status!=="lobby");$("#live-auction").classList.toggle("hidden",s.status!=="live");$("#complete").classList.toggle("hidden",s.status!=="completed");
+ if(s.status==="live")renderLive();if(s.status==="completed")loadAnalysis();connectHub();
+}
+function connectHub(){if(hub){hub.stop();hub=null}hub=new signalR.HubConnectionBuilder().withUrl("/hubs/auction?room="+encodeURIComponent(roomCode)).withAutomaticReconnect().build();hub.on("AuctionUpdated",s=>showRoom(s));hub.start().catch(()=>{});}
+function renderLive(){
+ const p=state.players[state.current_player_index];if(!p)return;
+ $("#player-number").textContent="PLAYER "+String(state.current_player_index+1).padStart(2,"0")+" / "+state.players.length;
+ $("#player-card").innerHTML='<div class="eyebrow">PLAYER PROFILE · '+esc(p.country.toUpperCase())+'</div><h2>'+esc(p.name)+'</h2><p>'+esc(p.role)+' · '+esc(p.batting_style)+' batter · '+esc(p.bowling_style)+' bowling</p><div class="player-tags"><span>BASE ₹'+p.base_price+' L</span><span>RATING '+p.rating+'/100</span><span>'+esc(p.country)+'</span><span>'+(p.country==="India"?"DOMESTIC":"OVERSEAS")+'</span></div>';
+ $("#current-bid").innerHTML='₹'+Number(state.current_bid).toLocaleString("en-IN")+' <small>L</small>';
+ const leader=state.teams.find(t=>t.id===state.highest_bid_team_id);$("#bid-leader").textContent=leader?"Leading: "+leader.name:"Waiting for the opening bid";
+ $("#bid-amount").min=state.current_bid?state.current_bid+increment(state.current_bid):p.base_price;$("#bid-amount").placeholder="Min ₹"+$("#bid-amount").min+" lakh";
+ $("#team-strip").innerHTML=state.teams.slice(0,5).map(t=>'<div class="stat"><small>'+esc(t.short_name)+' · PURSE</small><b>₹'+Number(t.purse).toLocaleString("en-IN")+'L</b><small>'+t.squad.length+'/'+state.squad_limit+' players</small></div>').join("");
+ $("#purse-table").innerHTML=state.teams.map(t=>'<div class="purse-row"><span>'+esc(t.name)+' <small>('+t.squad.length+'/'+state.squad_limit+')</small></span><b>₹'+Number(t.purse).toLocaleString("en-IN")+'L</b><div class="purse-bar"><i style="width:'+Math.max(0,Math.min(100,t.purse/state.starting_purse*100))+'%"></i></div></div>').join("");
+ $("#bid-tape").innerHTML=state.bid_history.slice(-12).reverse().map(b=>'<div class="bid-entry"><span>'+esc(b.team_name)+'<small>'+esc(b.participant)+'</small></span><b>₹'+b.amount+'L</b></div>').join("")||'<p class="hint">No bids yet. Open the bidding.</p>';
+ $("#last-result").textContent=state.last_result||"";if(tick)clearInterval(tick);
+ tick=setInterval(()=>{const seconds=state.bid_deadline?Math.max(0,Math.ceil((new Date(state.bid_deadline)-Date.now())/1000)):0;$("#timer").textContent=seconds;$("#timer").style.borderColor=seconds===0?"#d76e59":"#c79b48"},250);
+}
+$("#create-room").addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.team_count=+d.team_count;d.purse=+d.purse;d.squad_limit=+d.squad_limit;d.overseas_limit=+d.overseas_limit;d.bid_timer_seconds=+d.bid_timer_seconds;manager=d.host;try{const s=await api("/api/auction/rooms","POST",d);showRoom(s);$("#create-message").textContent="Room created. Share your code: "+s.code}catch(err){$("#create-message").textContent=err.message}});
+$("#join-room [name=code]").addEventListener("change",async e=>{try{const s=await api("/api/auction/rooms/"+e.target.value.toUpperCase());$("#join-team").innerHTML=s.teams.map(t=>'<option value="'+t.id+'">'+esc(t.name)+' — '+esc(t.owner)+'</option>').join("")}catch(err){$("#join-message").textContent=err.message}});
+$("#join-room").addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));roomCode=d.code.toUpperCase();manager=d.participant;try{const s=await api("/api/auction/rooms/"+roomCode+"/join","POST",{participant:d.participant,team_id:d.team_id});showRoom(s)}catch(err){$("#join-message").textContent=err.message}});
+$("#start-auction").addEventListener("click",async()=>{try{const s=await api("/api/auction/rooms/"+roomCode+"/start?host="+encodeURIComponent(manager),"POST",{});showRoom(s)}catch(err){alert(err.message)}});
+$("#place-bid").addEventListener("click",async()=>{try{const amount=Number($("#bid-amount").value);const s=await api("/api/auction/rooms/"+roomCode+"/bid","POST",{participant:manager,amount});showRoom(s);$("#auction-message").textContent="Bid placed successfully."}catch(err){$("#auction-message").textContent=err.message}});
+$("#ai-bid").addEventListener("click",async()=>{try{const s=await api("/api/auction/rooms/"+roomCode+"/ai-bid","POST",{});showRoom(s);$("#auction-message").textContent="AI franchise responded."}catch(err){$("#auction-message").textContent=err.message}});
+$("#advance").addEventListener("click",async()=>{try{const s=await api("/api/auction/rooms/"+roomCode+"/advance?host="+encodeURIComponent(manager),"POST",{});showRoom(s)}catch(err){$("#auction-message").textContent=err.message}});
+$("#copy-code").addEventListener("click",async()=>{await navigator.clipboard.writeText(roomCode);$("#copy-code").textContent="Copied ✓"});
+$("#new-auction").addEventListener("click",()=>location.reload());
+async function loadAnalysis(){try{const rows=await api("/api/auction/rooms/"+roomCode+"/analysis");$("#final-analysis").innerHTML=rows.map(t=>'<div class="analysis-card"><b>'+esc(t.team)+'</b><strong>'+t.squad_rating+'/100</strong><p>'+t.players+' players · '+t.overseas+' overseas · ₹'+Number(t.purse_remaining).toLocaleString("en-IN")+'L left</p><p>'+esc(t.verdict)+'</p></div>').join("")}catch{}}
+async function loadRooms(){try{const rows=await api("/api/auction/rooms");$("#rooms-list").innerHTML=rows.length?rows.map(r=>'<div class="room-item"><span><b>'+esc(r.name)+'</b><br><small>'+r.code+' · '+r.mode+' · '+r.status+'</small></span><button data-room="'+r.code+'">View room</button></div>').join(""):"No active rooms yet.";$("#rooms-list").querySelectorAll("[data-room]").forEach(b=>b.addEventListener("click",async()=>{try{showRoom(await api("/api/auction/rooms/"+b.dataset.room))}catch(e){alert(e.message)}}))}catch{$("#rooms-list").textContent="Room list unavailable."}}
+async function loadPlayers(){try{const params=new URLSearchParams();if($("#player-search").value)params.set("search",$("#player-search").value);if($("#role-filter").value)params.set("role",$("#role-filter").value);const rows=await api("/api/auction/players?"+params.toString());$("#pool-grid").innerHTML=rows.map(p=>'<article class="pool-card"><span class="rating">'+p.rating+'</span><b>'+esc(p.name)+'</b><small>'+esc(p.role)+' · '+esc(p.country)+'</small><div class="price">₹'+p.base_price+' <small>L base</small></div></article>').join("")}catch{$("#pool-grid").textContent="Player pool unavailable."}}
+$("#player-search").addEventListener("input",loadPlayers);$("#role-filter").addEventListener("change",loadPlayers);
+function loadRoomFromQuery(){const code=new URLSearchParams(location.search).get("room");if(code)api("/api/auction/rooms/"+code).then(showRoom).catch(()=>{})}
+loadRooms();loadPlayers();loadRoomFromQuery();
