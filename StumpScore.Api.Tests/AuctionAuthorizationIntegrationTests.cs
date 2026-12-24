@@ -120,9 +120,11 @@ public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection auctionConnection = new("Data Source=:memory:");
     private readonly SqliteConnection scoreConnection = new("Data Source=:memory:");
+    private readonly string? previousSportmonksToken = Environment.GetEnvironmentVariable("SPORTMONKS_API_TOKEN");
 
     public StumpScoreTestFactory()
     {
+        Environment.SetEnvironmentVariable("SPORTMONKS_API_TOKEN", "test-sportmonks-token");
         auctionConnection.Open();
         scoreConnection.Open();
     }
@@ -154,6 +156,7 @@ public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
         {
             auctionConnection.Dispose();
             scoreConnection.Dispose();
+            Environment.SetEnvironmentVariable("SPORTMONKS_API_TOKEN", previousSportmonksToken);
         }
     }
 }
