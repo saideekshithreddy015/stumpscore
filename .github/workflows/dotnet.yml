@@ -5,6 +5,8 @@ on:
     branches: [ "main" ]
     paths:
       - "StumpScore.Api/**"
+      - "StumpScore.Api.Tests/**"
+      - "tests/**"
       - ".github/workflows/dotnet.yml"
   pull_request:
     branches: [ "main" ]
@@ -33,3 +35,5 @@ jobs:
         run: dotnet restore StumpScore.Api/StumpScore.Api.csproj
       - name: Build
         run: dotnet build StumpScore.Api/StumpScore.Api.csproj --configuration Release --no-restore
+      - name: Run .NET tests
+        run: dotnet test StumpScore.Api.Tests/StumpScore.Api.Tests.csproj --configuration Release
