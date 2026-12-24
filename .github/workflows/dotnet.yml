@@ -27,8 +27,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check auction JavaScript syntax
-        run: node --check StumpScore.Api/wwwroot/auction.js
+      - name: Check frontend JavaScript syntax
+        run: |
+          node --check StumpScore.Api/wwwroot/auction.js
+          node --check StumpScore.Api/wwwroot/app.js
       - name: Test Auction Arena UI wiring
         run: node --test tests/auction-ui.test.mjs
       - name: Restore
