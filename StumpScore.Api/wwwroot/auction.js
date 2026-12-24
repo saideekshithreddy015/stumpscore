@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-let state = null, roomCode = null, manager = "", hub = null, connectedRoom = null, timerLoop = null;
+let state = null, roomCode = null, manager = "", hub = null, connectedRoom = null, timerLoop = null, serverOffsetMs = 0;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const money = value => "₹" + Number(value || 0).toLocaleString("en-IN") + "L";
 async function api(path, method = "GET", body) {
@@ -42,8 +42,8 @@ function connectHub() {
   if (!window.signalR) { setMessage("Live connection library did not load. Refresh to reconnect."); return; }
   hub = new signalR.HubConnectionBuilder().withUrl("/hubs/auction?room=" + encodeURIComponent(roomCode)).withAutomaticReconnect().build();
   hub.on("AuctionUpdated", next => { if (next.code === roomCode) renderRoom(next); });
-  hub.onreconnected(() => api("/api/auction/rooms/" + roomCode).then(renderRoom).catch(() => {}));
-  hub.start().catch(() => setMessage("Live updates are reconnecting. You can still refresh the room."));
+  hub.onreconnected(() => { syncServerClock(); api("/api/auction/rooms/" + roomCode).then(renderRoom).catch(() => {}); });
+  hub.start().then(syncServerClock).catch(() => setMessage("Live updates are reconnecting. You can still refresh the room."));
 }
 function renderLive() {
   const player = state.players[state.current_player_index];
@@ -74,9 +74,10 @@ function renderLive() {
   $("#skip-player").classList.toggle("hidden", !isHost());
   $("#chat-form").classList.toggle("hidden", !state.participants?.some(p => p.toLowerCase() === manager.toLowerCase()));
 }
+async function syncServerClock() { try { const before = Date.now(); const result = await api("/api/auction/time"); const after = Date.now(); serverOffsetMs = new Date(result.server_time).getTime() - ((before + after) / 2); } catch {} }
 function updateTimer() {
   if (!state || state.status !== "live") return;
-  const remaining = state.is_paused ? Math.max(0, Math.ceil((new Date(state.bid_deadline || Date.now()) - Date.now()) / 1000)) : Math.max(0, Math.ceil((new Date(state.bid_deadline || Date.now()) - Date.now()) / 1000));
+  const remaining = state.is_paused ? Math.max(0, Math.ceil((new Date(state.bid_deadline || Date.now()) - (Date.now() + serverOffsetMs)) / 1000)) : Math.max(0, Math.ceil((new Date(state.bid_deadline || Date.now()) - Date.now()) / 1000));
   $("#timer").textContent = state.is_paused ? "Ⅱ" : remaining;
   $("#timer").style.borderColor = state.is_paused ? "#c79b48" : remaining <= 5 ? "#d76e59" : "#c79b48";
   $("#advance").disabled = !isHost() || state.is_paused || remaining > 0;
@@ -133,6 +134,7 @@ function renderTradeDesk() {
     } catch (error) { alert(error.message); }
   }));
 }
+async function loadAuctionStats() { try { const stats = await api("/api/auction/stats"); $("#auction-stats").innerHTML = '<div><b>'+stats.total_auctions+'</b><small>AUCTIONS</small></div><div><b>'+stats.completed_auctions+'</b><small>COMPLETED</small></div><div><b>'+stats.total_players_sold+'</b><small>PLAYERS SOLD</small></div><div><b>'+stats.total_bids+'</b><small>BIDS PLACED</small></div>'; } catch { $("#auction-stats").textContent = ""; } }
 async function loadRooms() {
   try {
     const rooms = await api("/api/auction/rooms");
@@ -161,4 +163,4 @@ function loadRoomFromQuery() {
   if (code) api("/api/auction/rooms/"+code).then(showRoom).catch(() => {});
 }
 if (!timerLoop) timerLoop = setInterval(updateTimer,250);
-loadRooms(); loadPlayers(); loadRoomFromQuery();
+syncServerClock(); setInterval(syncServerClock,30000); loadAuctionStats(); loadRooms(); loadPlayers(); loadRoomFromQuery();
