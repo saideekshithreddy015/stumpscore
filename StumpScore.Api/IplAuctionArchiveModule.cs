@@ -44,7 +44,7 @@ public static class IplAuctionArchiveModule
         });
     }
 
-    private static IReadOnlyList<IplHistoricalSale> ParseSales(string html, int season, string sourceUrl)
+    public static IReadOnlyList<IplHistoricalSale> ParseSales(string html, int season, string sourceUrl)
     {
         foreach (Match table in Regex.Matches(html, @"<table\b[^>]*>(.*?)</table>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
         {
