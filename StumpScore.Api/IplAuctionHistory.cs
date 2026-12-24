@@ -22,6 +22,9 @@ public sealed record IplAuctionSeasonProfile(
     public string? OfficialAuctionListUrl { get; init; }
     public string? HistoricalArchiveUrl { get; init; }
     public List<IplAuctionTeamSpend> TeamSpending { get; init; } = [];
+    public bool AuctionPoolReady { get; init; }
+    public string PoolStatus { get; init; } = "awaiting_verified_season_snapshot";
+    public string PoolNote { get; init; } = "A complete auction entrant list and pre-auction franchise roster are required. No cross-season or sold-only fallback is allowed.";
 }
 
 public sealed record IplAuctionTeamSpend(string Team, int PlayersBought, decimal SpentUnits, string TopBuy, decimal TopBuyPriceUnits);
