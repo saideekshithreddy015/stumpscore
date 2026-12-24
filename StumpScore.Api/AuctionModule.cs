@@ -56,6 +56,7 @@ public sealed record AuctionPlayer(string Id, string Name, string Country, strin
 public sealed record AuctionTeam(string Id, string Name, string ShortName, string Owner, decimal Purse, List<string> Squad, int OverseasCount)
 {
     public int RtmRemaining { get; init; }
+    public string AiStyle { get; init; } = "balanced";
 }
 public sealed record AuctionBid(string TeamId, string TeamName, string Participant, decimal Amount, DateTimeOffset At)
 {
@@ -280,10 +281,11 @@ public static partial class AuctionModule
             var selectedFranchise = string.IsNullOrWhiteSpace(request.Franchise) ? franchiseNames[0] : request.Franchise.Trim();
             var selectedTeamIndex = franchiseNames.FindIndex(name => name.Equals(selectedFranchise, StringComparison.OrdinalIgnoreCase));
             if (selectedTeamIndex < 0) return Results.BadRequest(new { detail = "Choose a franchise available in the selected auction format and season." });
+            var aiStyles = new[] { "aggressive", "value", "batting_first", "bowling_first", "all_rounder", "overseas_scout", "balanced" };
             var teams = franchiseNames.Select((name, i) =>
             {
                 var teamPurse = profile?.TeamPurseUnits.TryGetValue(name, out var remaining) == true ? remaining : purse;
-                return new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == selectedTeamIndex ? request.Host.Trim() : "AI Franchise", teamPurse, [], 0);
+                return new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == selectedTeamIndex ? request.Host.Trim() : "AI Franchise", teamPurse, [], 0) { AiStyle = aiStyles[i % aiStyles.Length] };
             }).ToList();
             var participants = new List<string> { request.Host.Trim() };
             var seed = profile is null ? null : IplAuctionSeedBuilder.Build(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), profile, catalog.Players, teams);
@@ -615,7 +617,17 @@ public static partial class AuctionModule
                 "Spinner" => Math.Max(0, 2 - squad.Count(x => x.Role == "Spinner")) * 4,
                 _ => 0
             };
-        return p.Rating + roleNeed - (sameRole * 4) - (t.Squad.Count * 2) - (t.Purse < p.BasePrice * 3 ? 25 : 0);
+        var styleNeed = t.AiStyle switch
+        {
+            "aggressive" => p.Rating >= 85 ? 10 : 0,
+            "value" => p.BasePrice <= 50 ? 12 : p.BasePrice >= 200 ? -10 : 0,
+            "batting_first" => p.Role == "Batter" ? 15 : p.Role == "Wicketkeeper" ? 8 : -4,
+            "bowling_first" => p.Role is "Fast bowler" or "Spinner" ? 15 : p.Role == "All-rounder" ? 5 : -4,
+            "all_rounder" => p.Role == "All-rounder" ? 18 : -5,
+            "overseas_scout" => IsOverseas(p) ? 14 : -3,
+            _ => 0
+        };
+        return p.Rating + roleNeed + styleNeed - (sameRole * 4) - (t.Squad.Count * 2) - (t.Purse < p.BasePrice * 3 ? 25 : 0);
     }
     private static int SquadRating(AuctionState s, AuctionTeam t) => t.Squad.Count == 0 ? 0 : (int)Math.Round(t.Squad.Sum(id => s.Players.First(p => p.Id == id).Rating) / (double)t.Squad.Count);
     private static string Verdict(AuctionState s, AuctionTeam t)
