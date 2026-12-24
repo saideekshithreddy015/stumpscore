@@ -47,7 +47,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: GetRateLimitPartition(context),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 300,
@@ -58,6 +58,16 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+static string GetRateLimitPartition(HttpContext context)
+{
+    foreach (var header in new[] { "CF-Connecting-IP", "True-Client-IP" })
+    {
+        var candidate = context.Request.Headers[header].ToString();
+        if (IPAddress.TryParse(candidate, out var address)) return address.ToString();
+    }
+    return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}
 
 var app = builder.Build();
 app.Use(async (context, next) =>
