@@ -57,7 +57,10 @@ public sealed record AuctionTeam(string Id, string Name, string ShortName, strin
 {
     public int RtmRemaining { get; init; }
 }
-public sealed record AuctionBid(string TeamId, string TeamName, string Participant, decimal Amount, DateTimeOffset At);
+public sealed record AuctionBid(string TeamId, string TeamName, string Participant, decimal Amount, DateTimeOffset At)
+{
+    public string? PlayerId { get; init; }
+}
 public sealed record AuctionState(
     int Version, string Code, string Name, string Mode, string Status, int TeamCount,
     decimal StartingPurse, int SquadLimit, int OverseasLimit, int BidTimerSeconds,
@@ -381,7 +384,7 @@ public static partial class AuctionModule
                 if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException(state.Currency == "USD" ? $"Keep at least ${minimumReserve:0.##} thousand available to complete a {minimumRoster}-player squad." : $"Keep at least ₹{minimumReserve:0.##} lakh available to complete a {minimumRoster}-player squad.");
                 if (team.Squad.Count >= state.SquadLimit) throw new AuctionRuleException("Your squad is full.");
                 if (IsOverseas(player) && team.OverseasCount >= state.OverseasLimit) throw new AuctionRuleException("Your overseas-player quota is full.");
-                state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
+                state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow) { PlayerId = player.Id });
                 state = state with { CurrentBid = request.Amount, HighestBidTeamId = team.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = null };
                 Working[code.ToUpperInvariant()] = state;
             });
@@ -441,7 +444,7 @@ public static partial class AuctionModule
                 var ai = candidates.FirstOrDefault(t => AiInterest(state, t, player) > 35 && Random.Shared.Next(100) < Math.Clamp(AiInterest(state, t, player), 5, 90));
                 if (ai is null) throw new AuctionRuleException("No AI franchise is willing to bid at this price.");
                 var amount = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid, state.Currency);
-                state.BidHistory.Add(new AuctionBid(ai.Id, ai.Name, "AI Franchise", amount, DateTimeOffset.UtcNow));
+                state.BidHistory.Add(new AuctionBid(ai.Id, ai.Name, "AI Franchise", amount, DateTimeOffset.UtcNow) { PlayerId = player.Id });
                 state = state with { CurrentBid = amount, HighestBidTeamId = ai.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = $"{ai.Name} bids {amount:0.##} lakhs." };
                 Working[code.ToUpperInvariant()] = state;
             });
@@ -533,7 +536,16 @@ public static partial class AuctionModule
                     };
                 }).ToList(),
                 unsold_players = state.UnsoldPlayerIds.Select(id => state.Players.FirstOrDefault(p => p.Id == id)).Where(p => p is not null),
-                bid_history = state.BidHistory
+                bid_history = state.BidHistory.Select(bid => new
+                {
+                    bid.PlayerId,
+                    player = bid.PlayerId is null ? null : state.Players.FirstOrDefault(player => player.Id == bid.PlayerId)?.Name,
+                    bid.TeamId,
+                    bid.TeamName,
+                    bid.Participant,
+                    bid.Amount,
+                    bid.At
+                })
             });
         });
         app.MapHub<AuctionHub>("/hubs/auction");
