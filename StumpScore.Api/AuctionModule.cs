@@ -166,7 +166,7 @@ public static partial class AuctionModule
             var code = NewCode();
             var teams = FranchiseNames.Take(request.TeamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", request.Purse, [], 0)).ToList();
             var participants = new List<string> { request.Host.Trim() };
-            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, PlayerPool.ToList(), [], [], [], participants, null, null)
+            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, PlayerPool.OrderBy(_ => Random.Shared.Next()).ToList(), [], [], [], participants, null, null)
             {
                 Format = format, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
@@ -392,15 +392,25 @@ public static partial class AuctionModule
     {
         var squad = s.Players.Where(x => t.Squad.Contains(x.Id)).ToList();
         var sameRole = squad.Count(x => x.Role == p.Role);
-        var roleNeed = p.Role switch
-        {
-            "Batter" => Math.Max(0, 5 - squad.Count(x => x.Role == "Batter")) * 3,
-            "Wicketkeeper" => squad.Any(x => x.Role == "Wicketkeeper") ? -18 : 16,
-            "All-rounder" => Math.Max(0, 3 - squad.Count(x => x.Role == "All-rounder")) * 4,
-            "Fast bowler" => Math.Max(0, 4 - squad.Count(x => x.Role == "Fast bowler")) * 4,
-            "Spinner" => Math.Max(0, 2 - squad.Count(x => x.Role == "Spinner")) * 4,
-            _ => 0
-        };
+        var roleNeed = s.Format == "sprint5"
+            ? p.Role switch
+            {
+                "Batter" => Math.Max(0, 1 - squad.Count(x => x.Role == "Batter")) * 10,
+                "Wicketkeeper" => squad.Any(x => x.Role == "Wicketkeeper") ? -22 : 18,
+                "All-rounder" => Math.Max(0, 1 - squad.Count(x => x.Role == "All-rounder")) * 10,
+                "Fast bowler" => Math.Max(0, 1 - squad.Count(x => x.Role == "Fast bowler")) * 9,
+                "Spinner" => Math.Max(0, 1 - squad.Count(x => x.Role == "Spinner")) * 9,
+                _ => 0
+            }
+            : p.Role switch
+            {
+                "Batter" => Math.Max(0, 5 - squad.Count(x => x.Role == "Batter")) * 3,
+                "Wicketkeeper" => squad.Any(x => x.Role == "Wicketkeeper") ? -18 : 16,
+                "All-rounder" => Math.Max(0, 3 - squad.Count(x => x.Role == "All-rounder")) * 4,
+                "Fast bowler" => Math.Max(0, 4 - squad.Count(x => x.Role == "Fast bowler")) * 4,
+                "Spinner" => Math.Max(0, 2 - squad.Count(x => x.Role == "Spinner")) * 4,
+                _ => 0
+            };
         return p.Rating + roleNeed - (sameRole * 4) - (t.Squad.Count * 2) - (t.Purse < p.BasePrice * 3 ? 25 : 0);
     }
     private static int SquadRating(AuctionState s, AuctionTeam t) => t.Squad.Count == 0 ? 0 : (int)Math.Round(t.Squad.Sum(id => s.Players.First(p => p.Id == id).Rating) / (double)t.Squad.Count);
