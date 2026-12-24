@@ -30,7 +30,7 @@ The original StumpScore Auction Arena is available at `/auction.html` and is bui
 
 - Worldwide real-player catalogue loaded from Sportmonks, including player identity, country, role, batting/bowling styles and provider photos where available.
 - IPL historical season selector covering 2008–2027 with season-specific franchise eras, team counts, squad limits, overseas quotas, purse values and native USD/INR display.
-- Historical 2018–2027 replays load real sold-player lots and the recorded retained/carried/drafted/traded squads. Franchise-specific pre-auction purses are applied; official 2025–2027 RTM-card balances are included.
+- Historical 2018–2027 replays load real sold-player lots and the retained/carried/drafted/traded contract rows available in the source. Official retention counts can exceed the performance dataset rows in some seasons (2019–2024); the room displays this coverage gap rather than inventing missing squad members. Franchise-specific pre-auction purses are applied; official 2025–2027 RTM-card balances are included.
 - Eligible 2018 and 2025 historical players can trigger an 8-second Right-to-Match window. Human franchise managers can match through a token-protected action; AI franchises may exercise eligible RTM cards.
 - Historical archive exposes sold-player bid histories, winning franchise, sale price, RTM result, contract/acquisition type and season performance where the source provides it.
 - Live bidding with server-side bid validation, bid increments and deadlines.
