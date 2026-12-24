@@ -84,3 +84,18 @@ button:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.4)}
  .stage-broadcast{font-size:8px;gap:7px}
  .stage-broadcast>span:last-child{margin-left:0}
 }
+
+
+/* Visible sold / unsold auction ledgers */
+.settlement-panel { margin: 18px 0; }
+.settlement-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:18px 0; }
+.settlement-grid > div,.settlement-grid > section { min-width:0; }
+.settlement-list { display:grid; gap:8px; max-height:360px; overflow:auto; }
+.settlement-row { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:10px 12px; border:1px solid var(--line,rgba(255,255,255,.12)); border-radius:10px; background:rgba(255,255,255,.025); }
+.settlement-row span { display:grid; gap:3px; min-width:0; }
+.settlement-row small { opacity:.7; }
+.settlement-row strong { text-align:right; font-size:.85rem; max-width:58%; }
+.sold-price { color:#69d69a; }
+.unsold-price { color:#e6b65e; }
+.final-settlement { margin:16px 0 24px; }
+@media(max-width:760px){.settlement-grid{grid-template-columns:1fr}.settlement-row{flex-direction:column}.settlement-row strong{max-width:100%;text-align:left}}
