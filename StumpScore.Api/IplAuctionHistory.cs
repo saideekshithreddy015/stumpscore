@@ -20,7 +20,11 @@ public sealed record IplAuctionSeasonProfile(
     public int? OfficialShortlistAssociateCount { get; init; }
     public Dictionary<string, int> ReservePriceBands { get; init; } = new();
     public string? OfficialAuctionListUrl { get; init; }
+    public string? HistoricalArchiveUrl { get; init; }
+    public List<IplAuctionTeamSpend> TeamSpending { get; init; } = [];
 }
+
+public sealed record IplAuctionTeamSpend(string Team, int PlayersBought, decimal SpentUnits, string TopBuy, decimal TopBuyPriceUnits);
 
 public static class IplAuctionHistory
 {
@@ -52,6 +56,58 @@ public static class IplAuctionHistory
     public static IReadOnlyList<IplAuctionSeasonProfile> All => Profiles.Select(Enrich).ToArray();
     private static IplAuctionSeasonProfile Enrich(IplAuctionSeasonProfile profile) => profile.Season switch
     {
+        2008 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2008", TeamSpending = [
+            new("Deccan Chargers",11,5880,"Andrew Symonds",1350), new("Chennai Super Kings",11,5830,"MS Dhoni",1500),
+            new("Kolkata Knight Riders",12,5150,"Ishant Sharma",950), new("Kings XI Punjab",12,5120,"Irfan Pathan",925),
+            new("Delhi Daredevils",11,4880,"Gautam Gambhir",725), new("Royal Challengers Bangalore",12,4080,"Jacques Kallis",900),
+            new("Mumbai Indians",8,4030,"Sanath Jayasuriya",975), new("Rajasthan Royals",12,3080,"Mohammad Kaif",675)] },
+        2009 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2009", TeamSpending = [
+            new("Chennai Super Kings",3,1740,"Andrew Flintoff",1550), new("Royal Challengers Bangalore",2,1710,"Kevin Pietersen",1550),
+            new("Mumbai Indians",3,1180,"JP Duminy",950), new("Rajasthan Royals",2,1020,"Tyron Henderson",650),
+            new("Kolkata Knight Riders",1,600,"Mashrafe Mortaza",600), new("Kings XI Punjab",2,600,"Ravi Bopara",450),
+            new("Delhi Daredevils",2,550,"Owais Shah",275), new("Deccan Chargers",2,250,"Fidel Edwards",150)] },
+        2010 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2010", TeamSpending = [
+            new("Mumbai Indians",1,750,"Kieron Pollard",750), new("Kolkata Knight Riders",1,750,"Shane Bond",750),
+            new("Deccan Chargers",1,720,"Kemar Roach",720), new("Delhi Daredevils",1,610,"Wayne Parnell",610),
+            new("Kings XI Punjab",2,300,"Mohammad Kaif",250), new("Royal Challengers Bangalore",1,220,"Eoin Morgan",220),
+            new("Rajasthan Royals",2,150,"Damien Martyn",100), new("Chennai Super Kings",2,150,"Justin Kemp",100)] },
+        2011 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2011", TeamSpending = [
+            new("Kolkata Knight Riders",12,8570,"Gautam Gambhir",2400), new("Pune Warriors",15,8270,"Robin Uthappa",2100),
+            new("Kochi Tuskers Kerala",16,7590,"Mahela Jayawardene",1500), new("Kings XI Punjab",11,6950,"David Hussey",1400),
+            new("Deccan Chargers",14,6880,"Dale Steyn",1200), new("Royal Challengers Bangalore",15,6840,"Saurabh Tiwary",1600),
+            new("Delhi Daredevils",16,6450,"Irfan Pathan",1900), new("Chennai Super Kings",14,4120,"Ravichandran Ashwin",850),
+            new("Mumbai Indians",8,4020,"Rohit Sharma",2000), new("Rajasthan Royals",6,3100,"Ross Taylor",1000)] },
+        2012 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2012", TeamSpending = [
+            new("Chennai Super Kings",1,2000,"Ravindra Jadeja",2000), new("Delhi Daredevils",3,1900,"Mahela Jayawardene",1400),
+            new("Mumbai Indians",5,1700,"Thisara Perera",650), new("Kolkata Knight Riders",3,1650,"Brendon McCullum",900),
+            new("Royal Challengers Bangalore",2,1220,"Vinay Kumar",1000), new("Rajasthan Royals",5,1160,"Brad Hodge",475),
+            new("Deccan Chargers",3,820,"Parthiv Patel",650), new("Kings XI Punjab",3,550,"Azhar Mahmood",200)] },
+        2013 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2013", TeamSpending = [
+            new("Pune Warriors",4,2500,"Ajantha Mendis",725), new("Mumbai Indians",5,2000,"Glenn Maxwell",1000),
+            new("Royal Challengers Bangalore",7,1810,"Jaydev Unadkat",525), new("Sunrisers Hyderabad",6,1420,"Thisara Perera",675),
+            new("Chennai Super Kings",5,1280,"Chris Morris",625), new("Kings XI Punjab",2,800,"Manpreet Gony",500),
+            new("Delhi Daredevils",3,760,"Johan Botha",450), new("Kolkata Knight Riders",2,675,"Sachithra Senanayake",625),
+            new("Rajasthan Royals",3,630,"James Faulkner",400)] },
+        2014 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2014", TeamSpending = [
+            new("Delhi Daredevils",23,6000,"Dinesh Karthik",1250), new("Kings XI Punjab",21,3940,"Mitchell Johnson",650),
+            new("Sunrisers Hyderabad",22,3865,"David Warner",550), new("Kolkata Knight Riders",19,3700,"Jacques Kallis",550),
+            new("Royal Challengers Bangalore",18,3185,"Yuvraj Singh",1400), new("Mumbai Indians",16,2095,"Michael Hussey",500),
+            new("Chennai Super Kings",15,2080,"Faf du Plessis",475), new("Rajasthan Royals",20,1695,"Steve Smith",400)] },
+        2015 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2015", TeamSpending = [
+            new("Delhi Daredevils",13,3810,"Yuvraj Singh",1600), new("Royal Challengers Bangalore",9,1880,"Dinesh Karthik",1050),
+            new("Sunrisers Hyderabad",10,1170,"Trent Boult",380), new("Mumbai Indians",10,510,"Aaron Finch",320),
+            new("Chennai Super Kings",8,410,"Irfan Pathan",150), new("Kolkata Knight Riders",7,400,"KC Cariappa",240),
+            new("Kings XI Punjab",3,340,"Murali Vijay",300), new("Rajasthan Royals",6,210,"Chris Morris",140)] },
+        2016 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2016", TeamSpending = [
+            new("Delhi Daredevils",14,3100,"Pawan Negi",850), new("Sunrisers Hyderabad",10,2175,"Yuvraj Singh",700),
+            new("Rising Pune Supergiants",18,2130,"Mitchell Marsh",480), new("Gujarat Lions",19,2085,"Paras Dogra",400),
+            new("Royal Challengers Bangalore",11,1545,"Shane Watson",950), new("Mumbai Indians",7,1310,"Jos Buttler",380),
+            new("Kings XI Punjab",8,1055,"Mohit Sharma",650), new("Kolkata Knight Riders",7,570,"Jaydev Unadkat",160)] },
+        2017 => profile with { HistoricalArchiveUrl = "https://fineleg.app/almanack/auctions/2017", TeamSpending = [
+            new("Rising Pune Supergiant",9,1720,"Ben Stokes",1450), new("Royal Challengers Bangalore",5,1540,"Tymal Mills",1200),
+            new("Kolkata Knight Riders",9,1435,"Trent Boult",500), new("Delhi Daredevils",9,1405,"Kagiso Rabada",500),
+            new("Kings XI Punjab",8,945,"T Natarajan",300), new("Sunrisers Hyderabad",8,865,"Rashid Khan",400),
+            new("Mumbai Indians",7,820,"Karn Sharma",320), new("Gujarat Lions",11,385,"Jason Roy",100)] },
         2018 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 4700, ["Delhi Daredevils"] = 4700, ["Kolkata Knight Riders"] = 5900, ["Mumbai Indians"] = 4700, ["Kings XI Punjab"] = 6750, ["Royal Challengers Bangalore"] = 4900, ["Rajasthan Royals"] = 6750, ["Sunrisers Hyderabad"] = 5900 }, RetainedPlayersCount = 18, TeamRtmRemaining = new Dictionary<string, int> { ["Chennai Super Kings"] = 2, ["Delhi Daredevils"] = 2, ["Kolkata Knight Riders"] = 3, ["Mumbai Indians"] = 2, ["Kings XI Punjab"] = 3, ["Royal Challengers Bangalore"] = 2, ["Rajasthan Royals"] = 3, ["Sunrisers Hyderabad"] = 3 } },
         2019 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 840, ["Delhi Capitals"] = 2550, ["Kolkata Knight Riders"] = 1520, ["Mumbai Indians"] = 1115, ["Kings XI Punjab"] = 3620, ["Royal Challengers Bangalore"] = 1815, ["Rajasthan Royals"] = 2095, ["Sunrisers Hyderabad"] = 970 }, RetainedPlayersCount = 130, RetainedOverseasPlayers = 44, AvailableAuctionSlots = 70, AvailableOverseasSlots = 20 },
         2020 => profile with { TeamPurseUnits = new Dictionary<string, decimal> { ["Chennai Super Kings"] = 1460, ["Delhi Capitals"] = 2785, ["Kolkata Knight Riders"] = 3565, ["Mumbai Indians"] = 1305, ["Kings XI Punjab"] = 4270, ["Royal Challengers Bangalore"] = 2790, ["Rajasthan Royals"] = 2890, ["Sunrisers Hyderabad"] = 1700 }, RetainedPlayersCount = 127, RetainedOverseasPlayers = 35, AvailableAuctionSlots = 73, AvailableOverseasSlots = 29 },
