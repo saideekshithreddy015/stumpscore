@@ -137,6 +137,7 @@ public static class AuctionModule
                 if (string.IsNullOrWhiteSpace(request.Participant)) throw new AuctionRuleException("Enter a display name.");
                 var team = state.Teams.FirstOrDefault(t => t.Id == request.TeamId);
                 if (team is null) throw new AuctionRuleException("Choose a valid franchise.");
+                if (team.Owner != "AI Franchise") throw new AuctionRuleException("That franchise already has a manager. Choose another team.");
                 if (state.Participants.Any(p => p.Equals(request.Participant.Trim(), StringComparison.OrdinalIgnoreCase))) throw new AuctionRuleException("That participant name is already in this room.");
                 if (state.Mode == "solo") throw new AuctionRuleException("Solo rooms are controlled by one player and AI franchises.");
                 state.Participants.Add(request.Participant.Trim());
