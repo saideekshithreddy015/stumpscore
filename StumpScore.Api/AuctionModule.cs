@@ -48,7 +48,7 @@ public static class AuctionAccessSecurity
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 }
 
-public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true);
+public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true, int? IplSeason = null);
 public sealed record AuctionJoinRequest(string Participant, string TeamId);
 public sealed record AuctionBidRequest(string Participant, decimal Amount);
 public sealed record AuctionPlayer(string Id, string Name, string Country, string Role, decimal BasePrice, string BattingStyle, string BowlingStyle, int Rating, string? ImagePath = null, int? ProviderId = null);
@@ -63,6 +63,9 @@ public sealed record AuctionState(
     List<string> Participants, string? LastResult, string? ChampionTeamId)
 {
     public string Format { get; init; } = "mega";
+    public int? IplSeason { get; init; }
+    public string Currency { get; init; } = "INR";
+    public string IplAuctionType { get; init; } = "custom";
     public bool IsPublic { get; init; } = true;
     public bool AutoFillBots { get; init; } = true;
     public bool IsPaused { get; init; }
@@ -152,6 +155,55 @@ public static partial class AuctionModule
         }
 
         app.MapGet("/api/auction/health", async (IHttpClientFactory factory, CancellationToken ct) => { var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct); return Results.Ok(new { module = "StumpScore Auction Arena", version = "2.1.0", player_pool = catalog.Players.Count, player_source = catalog.Source, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }); });
+        app.MapGet("/api/auction/ipl/seasons", () => Results.Ok(IplAuctionHistory.All));
+        app.MapGet("/api/auction/ipl/history/{season:int}", async (int season, IWebHostEnvironment env, CancellationToken ct) =>
+        {
+            var profile = IplAuctionHistory.Get(season);
+            if (profile is null) return Results.NotFound(new { detail = "IPL season must be between 2008 and 2027." });
+            var path = Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "data", "ipl-auction-history.json");
+            if (!File.Exists(path))
+                return Results.Ok(new { profile, available = false, note = "The historical player-level archive is not installed on this instance." });
+            await using var stream = File.OpenRead(path);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            var root = document.RootElement;
+            if (season < 2018)
+                return Results.Ok(new { profile, available = false, note = "Verified season summary and rules are available. Full player-level sale and bid records have not yet been integrated for this season." });
+            var playerMap = root.GetProperty("players").EnumerateArray()
+                .ToDictionary(x => x.GetProperty("player_id").GetString() ?? "", x => x.Clone());
+            var contracts = root.GetProperty("seasons").EnumerateArray()
+                .Where(x => x.GetProperty("season").GetString() == season.ToString())
+                .Select(x => x.Clone()).ToList();
+            var bids = root.GetProperty("bids").EnumerateArray()
+                .Where(x => x.GetProperty("season").GetString() == season.ToString())
+                .GroupBy(x => x.GetProperty("player_id").GetString() ?? "")
+                .Select(group =>
+                {
+                    var rows = group.ToList();
+                    var first = rows[0];
+                    var id = first.GetProperty("player_id").GetString() ?? "";
+                    return new
+                    {
+                        player_id = id,
+                        name = first.GetProperty("name").GetString(),
+                        winner = first.GetProperty("winner").GetString(),
+                        sold_price_lakh = first.GetProperty("sold_price_lakh").GetString(),
+                        rtm = first.GetProperty("rtm").GetString(),
+                        bidders = first.GetProperty("bidders").GetString(),
+                        auction_set = first.GetProperty("set").GetString(),
+                        base_price_lakh = first.GetProperty("base_price_lakh").GetString(),
+                        player = playerMap.TryGetValue(id, out var player) ? player : (JsonElement?)null,
+                        bidding_history = rows.Select(x => new
+                        {
+                            team = x.GetProperty("bidding_team").GetString(),
+                            bids = x.GetProperty("team_bids").GetString(),
+                            last_bid_lakh = x.GetProperty("team_last_bid_lakh").GetString(),
+                            won = x.GetProperty("won").GetString(),
+                            underbidder = x.GetProperty("underbidder").GetString()
+                        }).ToList()
+                    };
+                }).OrderByDescending(x => decimal.TryParse(x.sold_price_lakh, out var price) ? price : 0).ToList();
+            return Results.Ok(new { profile, available = true, dataset = "iplt20players.com · CC BY 4.0", contracts, sold_players = bids });
+        });
         app.MapGet("/api/auction/players", async (string? search, string? role, string? country, IHttpClientFactory factory, CancellationToken ct, int page = 1, int pageSize = 60) =>
         {
             var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
@@ -188,17 +240,26 @@ public static partial class AuctionModule
             if (format is not ("mega" or "classic11" or "sprint5"))
                 return Results.UnprocessableEntity(new { detail = "Choose Mega Auction, 11-Classic or 5-Sprint." });
             var squadLimit = format switch { "classic11" => 11, "sprint5" => 5, _ => request.SquadLimit };
-            if (request.TeamCount is < 2 or > 10 || request.Purse is < 100 or > 100000 || squadLimit < (format == "sprint5" ? 5 : 11) || squadLimit > 30 || request.OverseasLimit is < 0 or > 8 || request.BidTimerSeconds is < 10 or > 60)
+            var profile = request.IplSeason.HasValue ? IplAuctionHistory.Get(request.IplSeason.Value) : null;
+            if (request.IplSeason.HasValue && profile is null)
+                return Results.UnprocessableEntity(new { detail = "Choose an IPL season from 2008 to 2027." });
+            var teamCount = profile?.TeamCount ?? request.TeamCount;
+            var purse = profile?.PurseUnits ?? request.Purse;
+            var squadLimit = profile?.MaxSquad ?? (format switch { "classic11" => 11, "sprint5" => 5, _ => request.SquadLimit });
+            var overseasLimit = profile?.OverseasSquadLimit ?? request.OverseasLimit;
+            var currency = profile?.Currency ?? "INR";
+            if (teamCount is < 2 or > 10 || purse is < 100 or > 100000 || squadLimit < (format == "sprint5" ? 5 : 11) || squadLimit > 33 || overseasLimit is < 0 or > 11 || request.BidTimerSeconds is < 10 or > 60)
                 return Results.UnprocessableEntity(new { detail = "Auction settings are outside supported limits." });
             var catalog = await AuctionPlayerCatalog.GetAsync(factory, ct);
             if (catalog.Players.Count < squadLimit)
                 return Results.Problem(catalog.Error ?? $"The real-player catalogue currently has only {catalog.Players.Count} eligible records; at least {squadLimit} are required. No fictional players will be inserted.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var code = NewCode();
-            var teams = FranchiseNames.Take(request.TeamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", request.Purse, [], 0)).ToList();
+            var teams = FranchiseNames.Take(teamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", purse, [], 0)).ToList();
             var participants = new List<string> { request.Host.Trim() };
-            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, catalog.Players.OrderBy(_ => Random.Shared.Next()).Take(400).ToList(), [], [], [], participants, null, null)
+            var auctionPlayers = catalog.Players.Select(player => player with { BasePrice = currency == "USD" ? (player.Rating >= 90 ? 450m : player.Rating >= 80 ? 200m : 50m) : player.BasePrice }).OrderBy(_ => Random.Shared.Next()).Take(400).ToList();
+            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", teamCount, purse, squadLimit, overseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, auctionPlayers, [], [], [], participants, null, null)
             {
-                Format = format, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
+                Format = format, IplSeason = profile?.Season, Currency = currency, IplAuctionType = profile?.AuctionType ?? "custom", IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
                 Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
             };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
@@ -286,9 +347,9 @@ public static partial class AuctionModule
                 var team = state.Teams.FirstOrDefault(t => t.Owner.Equals(request.Participant, StringComparison.OrdinalIgnoreCase));
                 if (team is null) throw new AuctionRuleException("You do not control a franchise in this room.");
                 if (state.HighestBidTeamId == team.Id) throw new AuctionRuleException("Your franchise already holds the highest bid.");
-                var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
+                var minimum = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid, state.Currency);
                 if (request.Amount < minimum) throw new AuctionRuleException($"Next valid bid is {minimum:0.##} lakhs.");
-                if ((request.Amount - minimum) % Increment(minimum) != 0) throw new AuctionRuleException($"Use valid bid steps of ₹{Increment(minimum):0.##} lakh.");
+                if ((request.Amount - minimum) % Increment(minimum, state.Currency) != 0) throw new AuctionRuleException($"Use valid bid steps of ₹{Increment(minimum):0.##} lakh.");
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
                 var minimumRoster = state.Format == "sprint5" ? 5 : 11;
                 var minimumReserve = Math.Max(0, minimumRoster - (team.Squad.Count + 1)) * 50m;
@@ -456,7 +517,7 @@ public static partial class AuctionModule
     private static string NewCode() => Convert.ToHexString(RandomNumberGenerator.GetBytes(6));
     private static AuctionPlayer CurrentPlayer(AuctionState s) => s.Players[s.CurrentPlayerIndex];
     private static bool IsOverseas(AuctionPlayer p) => p.Country != "India";
-    private static decimal Increment(decimal bid) => bid < 100 ? 5 : bid < 500 ? 10 : bid < 1000 ? 20 : 25;
+    private static decimal Increment(decimal bid, string currency = "INR") => currency == "USD" ? (bid < 500 ? 10 : bid < 2000 ? 25 : 50) : bid < 100 ? 5 : bid < 500 ? 10 : bid < 1000 ? 20 : 25;
     private static int AiInterest(AuctionState s, AuctionTeam t, AuctionPlayer p)
     {
         var squad = s.Players.Where(x => t.Squad.Contains(x.Id)).ToList();
