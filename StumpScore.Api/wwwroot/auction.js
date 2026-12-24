@@ -267,9 +267,9 @@ async function loadIplHistory() {
       return;
     }
     const rows = (result.sold_players || []).slice(0,60);
-    table.innerHTML = '<h3>Actual sold-player bidding records</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Winning franchise</th><th>Sold price</th><th>Teams bidding</th><th>Highest losing bid</th><th>RTM</th></tr></thead><tbody>'+rows.map(item=>{
+    table.innerHTML = '<h3>Actual sold-player bidding records</h3><div class="history-table-scroll"><table><thead><tr><th>Player</th><th>Auction set</th><th>Winning franchise</th><th>Sold price</th><th>Teams bidding</th><th>Highest losing bid</th><th>RTM</th></tr></thead><tbody>'+rows.map(item=>{
       const runner = item.bidding_history?.find(x=>x.underbidder==="true");
-      return '<tr><td><b>'+esc(item.name)+'</b><small>'+esc(item.player?.country || "")+' · '+esc(item.player?.role || "")+'</small></td><td>'+esc(item.winner || "—")+'</td><td>'+esc(formatProfileMoney({currency:"INR"},Number(item.sold_price_lakh)))+'</td><td>'+esc(item.bidders || "—")+'</td><td>'+esc(runner ? formatProfileMoney({currency:"INR"},Number(runner.last_bid_lakh)) : "—")+'</td><td>'+ (item.rtm==="true" ? "Yes" : "No")+'</td></tr>';
+      return '<tr><td><b>'+esc(item.name)+'</b><small>'+esc(item.player?.country || "")+' · '+esc(item.player?.role || "")+'</small></td><td>'+esc(item.auction_set || "—")+'</td><td>'+esc(item.winner || "—")+'</td><td>'+esc(formatProfileMoney({currency:"INR"},Number(item.sold_price_lakh)))+'</td><td>'+esc(item.bidders || "—")+'</td><td>'+esc(runner ? formatProfileMoney({currency:"INR"},Number(runner.last_bid_lakh)) : "—")+'</td><td>'+ (item.rtm==="true" ? "Yes" : "No")+'</td></tr>';
     }).join("")+'</tbody></table></div><p class="hint">Showing '+rows.length+' of '+(result.sold_players || []).length+' recorded sold-player bidding histories.</p>';
     const purseRows = Object.entries(p.team_purse_units || {});
     if (purseRows.length) {
