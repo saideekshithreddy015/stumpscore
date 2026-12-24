@@ -101,6 +101,7 @@ async function renderComplete() {
     $("#scout-report").innerHTML = scout.reports.map(team => '<div class="analysis-card scout-card"><div class="grade">'+esc(team.grade)+'</div><b>'+esc(team.team)+'</b><strong>'+team.rating+'/100</strong><p>'+team.squad_size+'/'+team.required_players+' players · '+team.overseas+' overseas</p><p>'+esc(Object.entries(team.role_counts||{}).map(([role,count])=>role+": "+count).join(" · "))+'</p><p>'+esc(team.verdict)+'</p></div>').join("");
     $("#run-ai-scout").classList.toggle("hidden", !isHost());
     renderTradeDesk();
+    loadAuctionStats();
   } catch (error) { $("#scout-report").textContent = "Scout report unavailable: " + error.message; }
 }
 function renderTradeDesk() {
