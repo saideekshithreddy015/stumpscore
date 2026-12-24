@@ -74,6 +74,44 @@ public sealed class AuctionAuthorizationIntegrationTests
         validBid.Headers.Add("X-Auction-Participant-Token", managerToken);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(validBid)).StatusCode);
     }
+
+    [Fact]
+    public async Task LocalMatchDeliveries_RequireTheCreatorScoringToken()
+    {
+        using var factory = new StumpScoreTestFactory();
+        using var client = factory.CreateClient();
+        var create = await client.PostAsJsonAsync("/api/matches", new
+        {
+            teamA = "Harbour XI",
+            teamB = "Valley XI",
+            venue = "Community Ground",
+            overs = 20
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var matchId = created.RootElement.GetProperty("match").GetProperty("id").GetString()!;
+        var scoringToken = created.RootElement.GetProperty("scoring_token").GetString()!;
+
+        var anonymousDelivery = await client.PostAsJsonAsync($"/api/matches/{matchId}/deliveries", new { runs = 4 });
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousDelivery.StatusCode);
+
+        var invalidRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/matches/{matchId}/deliveries")
+        {
+            Content = JsonContent.Create(new { runs = 4 })
+        };
+        invalidRequest.Headers.Add("X-Scoring-Token", "not-a-valid-token");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(invalidRequest)).StatusCode);
+
+        var validRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/matches/{matchId}/deliveries")
+        {
+            Content = JsonContent.Create(new { runs = 4 })
+        };
+        validRequest.Headers.Add("X-Scoring-Token", scoringToken);
+        var validResponse = await client.SendAsync(validRequest);
+        Assert.Equal(HttpStatusCode.OK, validResponse.StatusCode);
+        using var score = JsonDocument.Parse(await validResponse.Content.ReadAsStringAsync());
+        Assert.Equal(4, score.RootElement.GetProperty("score").GetProperty("runs").GetInt32());
+    }
 }
 
 public sealed class StumpScoreTestFactory : WebApplicationFactory<Program>
