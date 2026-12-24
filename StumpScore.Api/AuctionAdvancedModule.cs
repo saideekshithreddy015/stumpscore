@@ -368,7 +368,7 @@ public static partial class AuctionModule
         {
             state = state with
             {
-                CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null,
+                CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, RtmWindowOpen = false, RtmDeadline = null,
                 BidDeadline = now.AddSeconds(state.BidTimerSeconds),
                 NextAiActionAt = state.AutoFillBots ? now.AddSeconds(Random.Shared.Next(4, 9)) : null,
                 PassVotes = new Dictionary<string, List<string>>()
