@@ -50,11 +50,12 @@ function connectHub() {
   hub.onreconnected(() => { syncServerClock(); api("/api/auction/rooms/" + roomCode).then(renderRoom).catch(() => {}); });
   hub.start().then(syncServerClock).catch(() => setMessage("Live updates are reconnecting. You can still refresh the room."));
 }
+function playerPortrait(player, className = "player-avatar") { const image = typeof player.image_path === "string" && player.image_path.startsWith("https://cdn.sportmonks.com/") ? '<img class="'+className+'" src="'+esc(player.image_path)+'" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<div class="'+className+'">'+esc(player.name.split(" ").map(part => part[0]).slice(0,2).join(""))+'</div>'; return image; }
 function renderLive() {
   const player = state.players[state.current_player_index];
   if (!player) return;
   $("#player-number").textContent = "PLAYER " + String(state.current_player_index + 1).padStart(2, "0") + " / " + state.players.length;
-  $("#player-card").innerHTML = '<div class="eyebrow">PLAYER PROFILE · '+esc(player.country.toUpperCase())+'</div><div class="player-avatar">'+esc(player.name.split(" ").map(part => part[0]).slice(0,2).join(""))+'</div><h2>'+esc(player.name)+'</h2><p>'+esc(player.role)+' · '+esc(player.batting_style)+' batter · '+esc(player.bowling_style)+' bowling</p><div class="player-tags"><span>BASE '+money(player.base_price)+'</span><span>RATING '+player.rating+'/100</span><span>'+esc(player.country)+'</span><span>'+(player.country === "India" ? "DOMESTIC" : "OVERSEAS")+'</span></div>';
+  $("#player-card").innerHTML = '<div class="eyebrow">REAL PLAYER PROFILE · '+esc(player.country.toUpperCase())+'</div>'+playerPortrait(player)+'<h2>'+esc(player.name)+'</h2><p>'+esc(player.role)+' · '+esc(player.batting_style)+' batter · '+esc(player.bowling_style)+' bowling</p><div class="player-tags"><span>GAME BASE '+money(player.base_price)+'</span><span>GAME SCOUT SCORE '+player.rating+'/100</span><span>'+esc(player.country)+'</span><span>'+(player.country === "India" ? "DOMESTIC" : "OVERSEAS")+'</span></div>';
   $("#current-bid").innerHTML = money(state.current_bid).replace(" Cr", " <small>Cr</small>");
   const leader = state.teams.find(team => team.id === state.highest_bid_team_id);
   $("#bid-leader").textContent = leader ? "Leading: " + leader.name : "Waiting for the opening bid";
@@ -165,8 +166,15 @@ async function loadPlayers() {
     if ($("#role-filter").value) params.set("role",$("#role-filter").value);
     if ($("#country-filter").value) params.set("country",$("#country-filter").value);
     const result = await api("/api/auction/players?"+params.toString());
-    $("#pool-grid").innerHTML = result.players.map(player => '<article class="pool-card"><span class="rating">'+player.rating+'</span><b>'+esc(player.name)+'</b><small>'+esc(player.role)+' · '+esc(player.country)+'</small><div class="price">'+money(player.base_price)+' <small>base</small></div></article>').join("");
-  } catch { $("#pool-grid").textContent = "Player pool unavailable."; }
+    const countrySelect = $("#country-filter");
+    const selectedCountry = countrySelect.value;
+    const knownCountries = result.countries || [];
+    countrySelect.innerHTML = '<option value="">All countries</option>' + knownCountries.map(country => '<option value="'+esc(country)+'">'+esc(country)+'</option>').join("");
+    if (knownCountries.includes(selectedCountry)) countrySelect.value = selectedCountry;
+    const source = $("#pool-source");
+    if (source) source.textContent = result.source + " · " + result.total + " players shown";
+    $("#pool-grid").innerHTML = result.players.map(player => '<article class="pool-card">'+playerPortrait(player,"pool-avatar")+'<span class="rating">'+player.rating+'</span><b>'+esc(player.name)+'</b><small>'+esc(player.role)+' · '+esc(player.country)+'</small><div class="price">'+money(player.base_price)+' <small>game base</small></div></article>').join("") || '<p class="hint">No players match these filters.</p>';
+  } catch (error) { $("#pool-grid").textContent = "Real player catalogue unavailable: " + error.message; }
 }
 $("#player-search").addEventListener("input",loadPlayers);
 $("#role-filter").addEventListener("change",loadPlayers);
