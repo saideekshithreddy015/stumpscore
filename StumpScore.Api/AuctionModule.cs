@@ -74,16 +74,16 @@ public static class AuctionModule
         new("p16","Finn Taylor","New Zealand","Wicketkeeper",100,"Left-hand","None",85),
         new("p17","Aiden van der Merwe","South Africa","Fast bowler",150,"Right-hand","Right-arm fast",92),
         new("p18","Marco Petersen","South Africa","All-rounder",200,"Left-hand","Right-arm fast",93),
-        new("p19","Rashid Khan","Afghanistan","Spinner",200,"Right-hand","Leg-spin",95),
+        new("p19","Faris Rahman","Afghanistan","Spinner",200,"Right-hand","Leg-spin",95),
         new("p20","Faris Ahmed","Afghanistan","All-rounder",100,"Left-hand","Left-arm wrist spin",87),
         new("p21","Shan Perera","Sri Lanka","Batter",100,"Right-hand","None",86),
         new("p22","Dilan Fernando","Sri Lanka","Spinner",75,"Left-hand","Left-arm orthodox",83),
         new("p23","Imran Qureshi","Pakistan","Fast bowler",150,"Right-hand","Right-arm fast",91),
         new("p24","Zayan Malik","Pakistan","Batter",100,"Left-hand","None",85),
         new("p25","Temba Ndlovu","South Africa","Wicketkeeper",75,"Right-hand","None",82),
-        new("p26","Jason Holder","West Indies","All-rounder",150,"Right-hand","Right-arm medium-fast",90),
-        new("p27","Andre Russell","West Indies","All-rounder",200,"Right-hand","Right-arm fast",94),
-        new("p28","Nicholas Pooran","West Indies","Wicketkeeper",200,"Left-hand","None",92),
+        new("p26","Kieran Joseph","West Indies","All-rounder",150,"Right-hand","Right-arm medium-fast",90),
+        new("p27","Darius King","West Indies","All-rounder",200,"Right-hand","Right-arm fast",94),
+        new("p28","Mikael James","West Indies","Wicketkeeper",200,"Left-hand","None",92),
         new("p29","Ethan Clarke","Australia","Spinner",75,"Right-hand","Leg-spin",82),
         new("p30","Samir Khan","India","Fast bowler",50,"Right-hand","Right-arm medium",77)
     ];
@@ -103,7 +103,7 @@ public static class AuctionModule
             if (!string.IsNullOrWhiteSpace(search)) rows = rows.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(role)) rows = rows.Where(p => p.Role.Equals(role, StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrWhiteSpace(country)) rows = rows.Where(p => p.Country.Equals(country, StringComparison.OrdinalIgnoreCase));
-            return Results.Ok(rows.OrderByDescending(p => p.Rating));
+            return Results.Ok(new { source = "StumpScore fictional simulation pool; not official player rosters or real-world player valuations.", total = rows.Count(), players = rows.OrderByDescending(p => p.Rating) });
         });
         app.MapGet("/api/auction/rooms", async (AuctionDb db, CancellationToken ct) =>
         {
@@ -226,7 +226,75 @@ public static class AuctionModule
             var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
             if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
             var state = Read(room);
-            return Results.Ok(state.Teams.Select(t => new { team = t.Name, purse_remaining = t.Purse, players = t.Squad.Count, overseas = t.OverseasCount, squad_rating = SquadRating(state, t), player_names = state.Players.Where(p => t.Squad.Contains(p.Id)).Select(p => p.Name).ToList(), verdict = Verdict(state, t) }).OrderByDescending(x => x.squad_rating));
+            return Results.Ok(state.Teams.Select(t =>
+            {
+                var players = state.Players.Where(p => t.Squad.Contains(p.Id)).ToList();
+                return new
+                {
+                    team = t.Name, owner = t.Owner, purse_remaining = t.Purse,
+                    purse_spent = state.StartingPurse - t.Purse, players = players.Count,
+                    overseas = t.OverseasCount, squad_rating = SquadRating(state, t),
+                    player_names = players.Select(p => p.Name).ToList(),
+                    role_counts = players.GroupBy(p => p.Role).ToDictionary(g => g.Key, g => g.Count()),
+                    verdict = Verdict(state, t)
+                };
+            }).OrderByDescending(x => x.squad_rating));
+        });
+        app.MapGet("/api/auction/rooms/{code}/squads", async (string code, AuctionDb db, CancellationToken ct) =>
+        {
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
+            var state = Read(room);
+            return Results.Ok(state.Teams.Select(t =>
+            {
+                var players = state.Players.Where(p => t.Squad.Contains(p.Id)).ToList();
+                return new
+                {
+                    t.Id, t.Name, t.ShortName, t.Owner, purse_remaining = t.Purse,
+                    purse_spent = state.StartingPurse - t.Purse, squad_size = players.Count,
+                    t.OverseasCount, players,
+                    role_counts = players.GroupBy(p => p.Role).ToDictionary(g => g.Key, g => g.Count()),
+                    squad_rating = SquadRating(state, t), verdict = Verdict(state, t)
+                };
+            }));
+        });
+        app.MapPost("/api/auction/rooms/{code}/skip", async (string code, string host, AuctionDb db, IHubContext<AuctionHub> hub, CancellationToken ct) =>
+        {
+            return await Mutate(code, db, hub, ct, state =>
+            {
+                if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can skip a player.");
+                if (state.Status != "live") throw new AuctionRuleException("Auction is not live.");
+                if (state.HighestBidTeamId is not null) throw new AuctionRuleException("A player with an active bid cannot be skipped. Let the timer finish.");
+                var player = CurrentPlayer(state);
+                state.UnsoldPlayerIds.Add(player.Id);
+                var next = state.CurrentPlayerIndex + 1;
+                if (next >= state.Players.Count)
+                {
+                    var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
+                    state = state with { Status = "completed", CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, ChampionTeamId = champion.Id, LastResult = $"{player.Name} passed. Auction complete. {champion.Name} leads the squad ratings." };
+                }
+                else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = $"{player.Name} passed and is marked UNSOLD." };
+                Working[code.ToUpperInvariant()] = state;
+            });
+        });
+        app.MapGet("/api/auction/rooms/{code}/export", async (string code, AuctionDb db, CancellationToken ct) =>
+        {
+            var room = await db.Rooms.FindAsync([code.ToUpperInvariant()], ct);
+            if (room is null) return Results.NotFound(new { detail = "Auction room not found." });
+            var state = Read(room);
+            return Results.Ok(new
+            {
+                product = "StumpScore Auction Arena", state.Code, state.Name, state.Mode, state.Status,
+                generated_at = DateTimeOffset.UtcNow, state.StartingPurse, state.SquadLimit, state.OverseasLimit,
+                teams = state.Teams.Select(t => new
+                {
+                    t.Name, t.Owner, t.Purse, purse_spent = state.StartingPurse - t.Purse,
+                    t.OverseasCount, squad_rating = SquadRating(state, t),
+                    players = state.Players.Where(p => t.Squad.Contains(p.Id))
+                }),
+                sold_count = state.SoldPlayerIds.Count, unsold_count = state.UnsoldPlayerIds.Count,
+                bid_history = state.BidHistory
+            });
         });
         app.MapHub<AuctionHub>("/hubs/auction");
     }
