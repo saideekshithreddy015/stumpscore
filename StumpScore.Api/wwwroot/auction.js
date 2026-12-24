@@ -6,13 +6,26 @@ const money = value => activeCurrency === "USD"
   : "₹" + (Number(value || 0) / 100).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr";
 const currencyScale = () => activeCurrency === "USD" ? 1000 : 100;
 function increment(value) { return activeCurrency === "USD" ? (value < 500 ? 10 : value < 2000 ? 25 : 50) : (value < 100 ? 5 : value < 500 ? 10 : value < 1000 ? 20 : 25); }
+// Deduplicate identical in-flight mutations. Rapid double-clicks must never
+// submit the same bid, create/join request, or room action twice.
+const pendingMutations = new Map();
 async function api(path, method = "GET", body) {
-  const headers = body ? {"Content-Type":"application/json"} : {};
-  if (participantToken) headers["X-Auction-Participant-Token"] = participantToken;
-  const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || data.title || "Request failed");
-  return data;
+  const verb = method.toUpperCase();
+  const bodyText = body ? JSON.stringify(body) : undefined;
+  const key = verb === "POST" ? path + "::" + (bodyText || "") : null;
+  if (key && pendingMutations.has(key)) return pendingMutations.get(key);
+  const request = (async () => {
+    const headers = body ? {"Content-Type":"application/json"} : {};
+    if (participantToken) headers["X-Auction-Participant-Token"] = participantToken;
+    const response = await fetch(path, { method: verb, headers, body: bodyText });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || data.title || "Request failed");
+    return data;
+  })();
+  if (!key) return request;
+  pendingMutations.set(key, request);
+  try { return await request; }
+  finally { if (pendingMutations.get(key) === request) pendingMutations.delete(key); }
 }
 
 function isHost() { return !!state && state.participants?.[0]?.toLowerCase() === manager.toLowerCase(); }
