@@ -180,3 +180,11 @@ test("pre-2018 IPL archive shows sourced franchise spend and links to complete s
   assert.match(js, /team_spending/);
   assert.match(js, /historical_archive_url/);
 });
+
+
+test("historical IPL archive renders every available sale and contract row, not just a truncated preview", () => {
+  assert.match(js, /const rows = result\.sold_players \|\| \[\];/);
+  assert.match(js, /const contracts = \(result\.contracts \|\| \[\]\)\.slice\(\)\.sort/);
+  assert.match(js, /Showing all .* recorded sold-player bidding histories/);
+  assert.match(js, /Showing all \$\{contracts\.length\} available contract/);
+});
