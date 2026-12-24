@@ -188,3 +188,21 @@ test("historical IPL archive renders every available sale and contract row, not 
   assert.match(js, /Showing all .* recorded sold-player bidding histories/);
   assert.match(js, /Showing all \$\{contracts\.length\} available contract/);
 });
+
+
+test("2008-2017 historical sale ledgers load player-level sold records from the cited archive", () => {
+  const archive = readFileSync(new URL("../StumpScore.Api/IplAuctionArchiveModule.cs", import.meta.url), "utf8");
+  const program = readFileSync(new URL("../StumpScore.Api/Program.cs", import.meta.url), "utf8");
+  const attribution = readFileSync(new URL("../IPL-AUCTION-DATA-ATTRIBUTION.md", import.meta.url), "utf8");
+  assert.match(archive, /history\/\{season:int\}\/sales/);
+  assert.match(archive, /fineleg\.app\/almanack\/auctions/);
+  assert.match(archive, /ParseSales/);
+  assert.match(archive, /BasePrice/);
+  assert.match(archive, /SoldPrice/);
+  assert.match(program, /AddHttpClient\("fineleg"/);
+  assert.match(program, /IplAuctionArchiveModule\.Map\(app\)/);
+  assert.match(js, /history\/" \+ season \+ "\/sales/);
+  assert.match(js, /published player-by-player sale ledger/i);
+  assert.match(attribution, /player-by-player published sale ledger/);
+  assert.match(attribution, /does not provide a timestamped full bid transcript/);
+});
