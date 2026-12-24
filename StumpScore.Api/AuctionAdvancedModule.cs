@@ -302,8 +302,8 @@ public static partial class AuctionModule
                     OverseasCount = team.OverseasCount + (IsOverseas(player) ? 1 : 0)
                 };
                 state.SoldPlayerIds.Add(player.Id);
-                state = state with { LastResult = $"{player.Name} SOLD to {team.Name} for ₹{state.CurrentBid:0.##} lakh." };
-                AddActivity(state, "sold", team.Name, $"{player.Name} sold for ₹{state.CurrentBid:0.##} lakh.");
+                state = state with { LastResult = $"{player.Name} SOLD to {team.Name} for {MoneyLabel(state, state.CurrentBid)}." };
+                AddActivity(state, "sold", team.Name, $"{player.Name} sold for {MoneyLabel(state, state.CurrentBid)}.");
             }
         }
         else
@@ -373,9 +373,9 @@ public static partial class AuctionModule
                         CurrentBid = minimum, HighestBidTeamId = chosen.Team.Id,
                         BidDeadline = now.AddSeconds(state.BidTimerSeconds),
                         NextAiActionAt = now.AddSeconds(Random.Shared.Next(4, 9)),
-                        LastResult = $"{chosen.Team.Name} bids ₹{minimum:0.##} lakh for {player.Name}."
+                        LastResult = $"{chosen.Team.Name} bids {MoneyLabel(state, minimum)} for {player.Name}."
                     };
-                    AddActivity(state, "ai_bid", chosen.Team.Name, $"Bid ₹{minimum:0.##} lakh for {player.Name}.");
+                    AddActivity(state, "ai_bid", chosen.Team.Name, $"Bid {MoneyLabel(state, minimum)} for {player.Name}.");
                 }
                 else state = state with { NextAiActionAt = now.AddSeconds(Random.Shared.Next(3, 7)) };
                 changed = true;
