@@ -194,19 +194,20 @@ public static partial class AuctionModule
         {
             var db = scope.ServiceProvider.GetRequiredService<AuctionDb>();
             db.Database.EnsureCreated();
-            db.Database.ExecuteSqlRaw("""
-                CREATE TABLE IF NOT EXISTS AuctionAccessTokens (
-                    Id TEXT NOT NULL PRIMARY KEY,
-                    RoomCode TEXT NOT NULL,
-                    Participant TEXT NOT NULL,
-                    IsHost INTEGER NOT NULL,
-                    TokenHash TEXT NOT NULL,
-                    CreatedAt TEXT NOT NULL,
-                    RevokedAt TEXT NULL
-                );
-                CREATE UNIQUE INDEX IF NOT EXISTS IX_AuctionAccessTokens_RoomCode_TokenHash
-                    ON AuctionAccessTokens (RoomCode, TokenHash);
-                """);
+            if (db.Database.IsSqlite())
+                db.Database.ExecuteSqlRaw("""
+                    CREATE TABLE IF NOT EXISTS AuctionAccessTokens (
+                        Id TEXT NOT NULL PRIMARY KEY,
+                        RoomCode TEXT NOT NULL,
+                        Participant TEXT NOT NULL,
+                        IsHost INTEGER NOT NULL,
+                        TokenHash TEXT NOT NULL,
+                        CreatedAt TEXT NOT NULL,
+                        RevokedAt TEXT NULL
+                    );
+                    CREATE UNIQUE INDEX IF NOT EXISTS IX_AuctionAccessTokens_RoomCode_TokenHash
+                        ON AuctionAccessTokens (RoomCode, TokenHash);
+                    """);
         }
 
         app.MapGet("/api/auction/health", () => Results.Ok(new { module = "StumpScore Auction Arena", version = "2.0.0", player_pool = PlayerPool.Count, modes = new[] { "solo", "multiplayer" }, formats = new[] { "mega", "classic11", "sprint5" } }));
