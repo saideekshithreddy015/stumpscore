@@ -246,7 +246,7 @@ function applyIplSeason() {
   $("#create-room [name=overseas_limit]").value = String(profile.overseas_squad_limit);
   $("#create-room [name=overseas_limit]").max = "11";
   $("#create-room [name=format]").value = "mega";
-  $("#ipl-season-summary").textContent = profile.season + " · " + profile.auction_type.toUpperCase() + " · " + formatProfileMoney(profile,profile.purse_units) + " purse cap per franchise · " + profile.team_count + " teams · " + profile.min_squad + "–" + profile.max_squad + " squad players · max " + profile.overseas_squad_limit + " overseas · " + profile.retention_limit + " retention allowance / " + profile.rtm_limit + " RTM allowance. " + (profile.retained_players_count == null ? "" : "Recorded retained/carried: " + profile.retained_players_count + ". ") + (profile.available_auction_slots == null ? "" : "Open slots: " + profile.available_auction_slots + ". ") + profile.rules_note;
+  $("#ipl-season-summary").textContent = profile.season + " · " + profile.auction_type.toUpperCase() + " · " + formatProfileMoney(profile,profile.purse_units) + " purse cap per franchise · " + profile.team_count + " teams · " + profile.min_squad + "–" + profile.max_squad + " squad players · max " + profile.overseas_squad_limit + " overseas · " + profile.retention_limit + " combined retention/RTM limit · up to " + profile.rtm_limit + " RTM cards where applicable. " + (profile.retained_players_count == null ? "" : "Recorded retained/carried: " + profile.retained_players_count + ". ") + (profile.available_auction_slots == null ? "" : "Open slots: " + profile.available_auction_slots + ". ") + profile.rules_note;
 }
 async function loadIplHistory() {
   const season = $("#archive-season").value;
