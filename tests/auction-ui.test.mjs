@@ -58,3 +58,18 @@ test("auction currency is entered and displayed in crore while API values stay i
   assert.match(js, /purse:Math\.round\(Number\(form\.get\("purse"\) \|\| 120\) \* 100\)/);
   assert.match(js, /Number\(\$\("#bid-amount"\)\.value\) \* 100/);
 });
+
+
+test("auction player pool is sourced from real Sportmonks records, never generated fiction", () => {
+  const catalog = readFileSync(new URL("../StumpScore.Api/AuctionPlayerCatalog.cs", import.meta.url), "utf8");
+  const module = readFileSync(new URL("../StumpScore.Api/AuctionModule.cs", import.meta.url), "utf8");
+  assert.match(catalog, /players\?api_token=/);
+  assert.match(catalog, /countries\?api_token=/);
+  assert.match(catalog, /image_path/);
+  assert.match(catalog, /country_id/);
+  assert.match(module, /AuctionPlayerCatalog\.GetAsync/);
+  assert.doesNotMatch(module, /sim\d\{3\}|firstNames|surnames/);
+  assert.match(html, /Real player identities, countries, roles and photos are supplied by Sportmonks/);
+  assert.match(js, /playerPortrait/);
+  assert.match(js, /cdn\.sportmonks\.com/);
+});
