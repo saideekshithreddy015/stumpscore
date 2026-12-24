@@ -25,7 +25,7 @@ public sealed class AuctionRoom
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20);
+public sealed record AuctionCreateRequest(string Name, string Host, string Mode = "multiplayer", int TeamCount = 10, decimal Purse = 12000, int SquadLimit = 25, int OverseasLimit = 8, int BidTimerSeconds = 20, string Format = "mega", bool IsPublic = true, bool AutoFillBots = true);
 public sealed record AuctionJoinRequest(string Participant, string TeamId);
 public sealed record AuctionBidRequest(string Participant, decimal Amount);
 public sealed record AuctionPlayer(string Id, string Name, string Country, string Role, decimal BasePrice, string BattingStyle, string BowlingStyle, int Rating);
@@ -37,7 +37,25 @@ public sealed record AuctionState(
     int CurrentPlayerIndex, DateTimeOffset? BidDeadline, decimal CurrentBid,
     string? HighestBidTeamId, List<AuctionTeam> Teams, List<AuctionPlayer> Players,
     List<AuctionBid> BidHistory, List<string> SoldPlayerIds, List<string> UnsoldPlayerIds,
-    List<string> Participants, string? LastResult, string? ChampionTeamId);
+    List<string> Participants, string? LastResult, string? ChampionTeamId)
+{
+    public string Format { get; init; } = "mega";
+    public bool IsPublic { get; init; } = true;
+    public bool AutoFillBots { get; init; } = true;
+    public bool IsPaused { get; init; }
+    public DateTimeOffset? PausedAt { get; init; }
+    public DateTimeOffset? NextAiActionAt { get; init; }
+    public List<AuctionMessage> Messages { get; init; } = [];
+    public List<AuctionActivity> Activity { get; init; } = [];
+    public List<AuctionTrade> Trades { get; init; } = [];
+    public Dictionary<string, List<string>> PassVotes { get; init; } = new();
+}
+public sealed record AuctionMessage(string Id, string Participant, string Text, DateTimeOffset At);
+public sealed record AuctionActivity(string Id, string Type, string Actor, string Summary, DateTimeOffset At);
+public sealed record AuctionTrade(string Id, string FromTeamId, string ToTeamId, List<string> OfferedPlayerIds, List<string> RequestedPlayerIds, string Status, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record AuctionChatRequest(string Participant, string Text);
+public sealed record AuctionTradeRequest(string Participant, string TargetTeamId, List<string> OfferPlayerIds, List<string> RequestPlayerIds);
+public sealed record AuctionTradeResponse(string Participant, bool Accept);
 
 public sealed class AuctionHub : Hub
 {
@@ -49,7 +67,7 @@ public sealed class AuctionHub : Hub
     }
 }
 
-public static class AuctionModule
+public static partial class AuctionModule
 {
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, PropertyNameCaseInsensitive = true };
@@ -114,12 +132,20 @@ public static class AuctionModule
         {
             if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host)) return Results.BadRequest(new { detail = "Room name and host name are required." });
             if (request.Mode is not ("solo" or "multiplayer")) return Results.BadRequest(new { detail = "Mode must be solo or multiplayer." });
-            if (request.TeamCount is < 2 or > 10 || request.Purse is < 100 or > 100000 || request.SquadLimit is < 11 or > 30 || request.OverseasLimit is < 0 or > 8 || request.BidTimerSeconds is < 10 or > 60)
+            var format = string.IsNullOrWhiteSpace(request.Format) ? "mega" : request.Format.Trim().ToLowerInvariant();
+            if (format is not ("mega" or "classic11" or "sprint5"))
+                return Results.UnprocessableEntity(new { detail = "Choose Mega Auction, 11-Classic or 5-Sprint." });
+            var squadLimit = format switch { "classic11" => 11, "sprint5" => 5, _ => request.SquadLimit };
+            if (request.TeamCount is < 2 or > 10 || request.Purse is < 100 or > 100000 || squadLimit is < 5 or > 30 || request.OverseasLimit is < 0 or > 8 || request.BidTimerSeconds is < 10 or > 60)
                 return Results.UnprocessableEntity(new { detail = "Auction settings are outside supported limits." });
             var code = NewCode();
             var teams = FranchiseNames.Take(request.TeamCount).Select((name, i) => new AuctionTeam($"T{i + 1}", name, name.Split(' ').Last()[..Math.Min(3, name.Split(' ').Last().Length)].ToUpperInvariant(), i == 0 ? request.Host.Trim() : "AI Franchise", request.Purse, [], 0)).ToList();
             var participants = new List<string> { request.Host.Trim() };
-            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, request.SquadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, PlayerPool.ToList(), [], [], [], participants, null, null);
+            var state = new AuctionState(1, code, request.Name.Trim(), request.Mode, "lobby", request.TeamCount, request.Purse, squadLimit, request.OverseasLimit, request.BidTimerSeconds, -1, null, 0, null, teams, PlayerPool.ToList(), [], [], [], participants, null, null)
+            {
+                Format = format, IsPublic = request.IsPublic, AutoFillBots = request.AutoFillBots,
+                Activity = [new AuctionActivity(Guid.NewGuid().ToString("N"), "room_created", request.Host.Trim(), "Created the auction room.", DateTimeOffset.UtcNow)]
+            };
             var room = new AuctionRoom { Code = code, Name = state.Name, Host = state.Participants[0], Mode = state.Mode, Status = state.Status, StateJson = JsonSerializer.Serialize(state, Json), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
             db.Rooms.Add(room); await db.SaveChangesAsync(ct);
             return Results.Created($"/api/auction/rooms/{code}", state);
@@ -151,7 +177,7 @@ public static class AuctionModule
                 if (!state.HostEquals(host)) throw new AuctionRuleException("Only the room host can start the auction.");
                 if (state.Status != "lobby") throw new AuctionRuleException("Auction has already started.");
                 if (state.Mode == "multiplayer" && state.Participants.Count < 2) throw new AuctionRuleException("Invite at least one other participant, or create a solo auction.");
-                state = state with { Status = "live", CurrentPlayerIndex = 0, CurrentBid = 0, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = null };
+                state = state with { Status = "live", CurrentPlayerIndex = 0, CurrentBid = 0, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = null };
                 Working[code.ToUpperInvariant()] = state;
             });
         });
@@ -169,12 +195,13 @@ public static class AuctionModule
                 if (request.Amount < minimum) throw new AuctionRuleException($"Next valid bid is {minimum:0.##} lakhs.");
                 if ((request.Amount - minimum) % Increment(minimum) != 0) throw new AuctionRuleException($"Use valid bid steps of ₹{Increment(minimum):0.##} lakh.");
                 if (request.Amount > team.Purse) throw new AuctionRuleException("This bid exceeds your remaining purse.");
-                var minimumReserve = Math.Max(0, 11 - (team.Squad.Count + 1)) * 50m;
+                var minimumRoster = state.Format == "sprint5" ? 5 : 11;
+                var minimumReserve = Math.Max(0, minimumRoster - (team.Squad.Count + 1)) * 50m;
                 if (team.Purse - request.Amount < minimumReserve) throw new AuctionRuleException($"Keep at least ₹{minimumReserve:0.##} lakh available to complete an 11-player squad.");
                 if (team.Squad.Count >= state.SquadLimit) throw new AuctionRuleException("Your squad is full.");
                 if (IsOverseas(player) && team.OverseasCount >= state.OverseasLimit) throw new AuctionRuleException("Your overseas-player quota is full.");
                 state.BidHistory.Add(new AuctionBid(team.Id, team.Name, request.Participant, request.Amount, DateTimeOffset.UtcNow));
-                state = state with { CurrentBid = request.Amount, HighestBidTeamId = team.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = null };
+                state = state with { CurrentBid = request.Amount, HighestBidTeamId = team.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = null };
                 Working[code.ToUpperInvariant()] = state;
             });
         });
@@ -205,7 +232,7 @@ public static class AuctionModule
                     var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
                     state = state with { Status = "completed", CurrentPlayerIndex = state.CurrentPlayerIndex, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, ChampionTeamId = champion.Id, LastResult = $"Auction complete. {champion.Name} leads the squad ratings." };
                 }
-                else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds) };
+                else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)) };
                 Working[code.ToUpperInvariant()] = state;
             });
         });
@@ -216,12 +243,12 @@ public static class AuctionModule
                 if (state.Status != "live") throw new AuctionRuleException("AI bidding is available while an auction is live.");
                 var player = CurrentPlayer(state);
                 var nextBid = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
-                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= nextBid + Math.Max(0, 11 - (t.Squad.Count + 1)) * 50m && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
+                var candidates = state.Teams.Where(t => t.Owner == "AI Franchise" && t.Id != state.HighestBidTeamId && t.Purse >= nextBid + Math.Max(0, (state.Format == "sprint5" ? 5 : 11) - (t.Squad.Count + 1)) * 50m && t.Squad.Count < state.SquadLimit && (!IsOverseas(player) || t.OverseasCount < state.OverseasLimit)).OrderByDescending(t => AiInterest(state, t, player)).ToList();
                 var ai = candidates.FirstOrDefault(t => AiInterest(state, t, player) > 35 && Random.Shared.Next(100) < Math.Clamp(AiInterest(state, t, player), 5, 90));
                 if (ai is null) throw new AuctionRuleException("No AI franchise is willing to bid at this price.");
                 var amount = state.CurrentBid == 0 ? player.BasePrice : state.CurrentBid + Increment(state.CurrentBid);
                 state.BidHistory.Add(new AuctionBid(ai.Id, ai.Name, "AI Franchise", amount, DateTimeOffset.UtcNow));
-                state = state with { CurrentBid = amount, HighestBidTeamId = ai.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = $"{ai.Name} bids {amount:0.##} lakhs." };
+                state = state with { CurrentBid = amount, HighestBidTeamId = ai.Id, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = $"{ai.Name} bids {amount:0.##} lakhs." };
                 Working[code.ToUpperInvariant()] = state;
             });
         });
@@ -277,7 +304,7 @@ public static class AuctionModule
                     var champion = state.Teams.OrderByDescending(t => SquadRating(state, t)).First();
                     state = state with { Status = "completed", CurrentBid = 0, HighestBidTeamId = null, BidDeadline = null, ChampionTeamId = champion.Id, LastResult = $"{player.Name} passed. Auction complete. {champion.Name} leads the squad ratings." };
                 }
-                else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), LastResult = $"{player.Name} passed and is marked UNSOLD." };
+                else state = state with { CurrentPlayerIndex = next, CurrentBid = 0, HighestBidTeamId = null, BidDeadline = DateTimeOffset.UtcNow.AddSeconds(state.BidTimerSeconds), NextAiActionAt = DateTimeOffset.UtcNow.AddSeconds(Random.Shared.Next(4, 9)), LastResult = $"{player.Name} passed and is marked UNSOLD." };
                 Working[code.ToUpperInvariant()] = state;
             });
         });
@@ -301,6 +328,7 @@ public static class AuctionModule
             });
         });
         app.MapHub<AuctionHub>("/hubs/auction");
+        MapAdvanced(app);
     }
 
     private static readonly ConcurrentDictionary<string, AuctionState> Working = new();
