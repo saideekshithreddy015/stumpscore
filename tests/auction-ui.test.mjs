@@ -220,3 +220,12 @@ test("historical auction rooms never substitute modern catalogue or sold-only ro
   assert.doesNotMatch(module, /Rules-only historical simulation/);
   assert.match(module, /auction_pool_ready = false/);
 });
+
+test("auction stage has a broadcast presentation and clearly labels simulated bidding", () => {
+  assert.match(html, /class="stage-broadcast"/);
+  assert.match(html, /id="stage-lot-type"/);
+  assert.match(html, /id="stage-season"/);
+  assert.match(js, /HISTORICAL PLAYER LOT · SIMULATED BIDDING/);
+  assert.match(js, /CUSTOM STUMPSCORE AUCTION/);
+  assert.match(js, /classList\.toggle\("urgent"/);
+});
